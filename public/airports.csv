@@ -1,0 +1,37 @@
+name,lat,lon,region
+Praha (PRG),50.100833,14.26,Czechia
+Brno (BRQ),49.151389,16.694444,Czechia
+Ostrava (OSR),49.696111,18.111111,Czechia
+Karlovy Vary (KLV),50.203056,12.914722,Czechia
+Pardubice (PED),50.013333,15.738611,Czechia
+Londýn (LHR),51.4706,-0.461941,Europe
+Paříž (CDG),49.0097,2.5479,Europe
+Denver (DEN),39.8561,-104.6737,North America
+New York (JFK),40.6413,-73.7781,North America
+Salt Lake City (SLC),40.7899,-111.9791,North America
+Tokio (HND),35.5494,139.7798,Asia
+Toronto Pearson Intl (YYZ),43.6777,-79.6248,North America
+Vancouver Intl (YVR),49.1951,-123.1779,North America
+Montreal Trudeau (YUL),45.4706,-73.7408,North America
+Mexico City Intl (MEX),19.4361,-99.0719,North America
+Cancun Intl (CUN),21.0365,-86.8771,North America
+Sao Paulo Guarulhos (GRU),-23.4356,-46.4731,South America
+Buenos Aires Ezeiza (EZE),-34.8222,-58.5358,South America
+Santiago Arturo Merino Benitez (SCL),-33.3930,-70.7858,South America
+Sydney Kingsford Smith (SYD),-33.9399,151.1753,Australia
+Melbourne Tullamarine (MEL),-37.6733,144.8433,Australia
+Brisbane Intl (BNE),-27.3842,153.1175,Australia
+Perth Intl (PER),-31.9403,115.9672,Australia
+Doha Hamad Intl (DOH),25.2731,51.6081,Asia
+Dubai Intl (DXB),25.2532,55.3657,Asia
+Abu Dhabi Intl (AUH),24.4329,54.6511,Asia
+Delhi Indira Gandhi (DEL),28.5562,77.1000,Asia
+Mumbai Chhatrapati Shivaji (BOM),19.0896,72.8656,Asia
+Bangalore Kempegowda (BLR),13.1986,77.7066,Asia
+Chennai Intl (MAA),12.9941,80.1709,Asia
+Hanoi Noi Bai (HAN),21.2212,105.8072,Asia
+Ho Chi Minh Tan Son Nhat (SGN),10.8188,106.6518,Asia
+Bangkok Suvarnabhumi (BKK),13.6900,100.7501,Asia
+Dakar Blaise Diagne (DSS),14.6700,-17.0733,Africa
+Cairo Intl (CAI),30.1120,31.4000,Africa
+Johannesburg OR Tambo (JNB),-26.1337,28.2420,Africa
