@@ -65,6 +65,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Zakázat všechny dropdowny a tlačítka v seznamu bodů
     document.querySelectorAll('.route-airport-select').forEach(el => el.disabled = disabled);
     document.querySelectorAll('.add-btn, .remove-btn, .flag-btn').forEach(el => el.disabled = disabled);
+    // Tlačítko restartovat pohled zůstává vždy povolené
+    document.getElementById('resetView').disabled = false;
   }
 
   // --- Nový stav: seznam bodů trasy (minimálně 2) ---
@@ -201,7 +203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   ));
   const groundDistance = R * d;
   // Délka stoupání/klesání podle úhlu 30°
-  const maxClimbDist = flightLevel / Math.tan(Math.PI / 6); // v metrech
+  const maxClimbDist = flightLevel / Math.tan(Math.PI / 40); // v metrech
   let climbDist = Math.min(maxClimbDist, groundDistance/2);
   let cruiseDist = groundDistance - 2*climbDist;
   // Frakce na ortodromě
@@ -225,10 +227,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     return {lat: toDeg(lat), lon: toDeg(lon)};
   }
   // Výpočet časů
-  const speed = 900; // km/h
-  const climbTime = (climbDist/1000) / speed * 60; // min
+  const speed = 850; // km/h
+  const climbTime = (climbDist/1000) / (speed/3) * 60; // min
+  console.log('climbTime', climbTime);
   const cruiseTime = (cruiseDist/1000) / speed * 60;
-  const descentTime = (climbDist/1000) / speed * 60;
+  const descentTime = (climbDist/1000) / (speed/3) * 60;
   // Body na ortodromě
   const startClimb = { lat: start.lat, lon: start.lon, alt: 0, time_min: startTime };
   const endClimb = interpolateLatLon(start.lat, start.lon, end.lat, end.lon, climbFrac);
@@ -386,6 +389,7 @@ async function onPointsChanged() {
     showFlightProfileDebug(currentFlightProfile);
     renderRouteMarkers();
     updatePolyline();
+    resetView(); // Přidáno: po začátku výpočtu restartovat pohled
     debounceTimeout = setTimeout(() => {
       setInputsDisabled(true); // Zakázat ovládání těsně před výpočtem
       isCalculating = true;
