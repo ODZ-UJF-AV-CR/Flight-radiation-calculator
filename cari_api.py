@@ -65,12 +65,20 @@ def receive_points(points: List[Point]):
         print("STDOUT:", result.stdout)
         if(result.returncode != 0):
             print("Error running the external program:", result.stderr)
-            return JSONResponse(content={"status": "error", "error": result.stderr}, status_code=500)
+            return JSONResponse(content={"status": "error", "error": result.stderr,"dose_value":0}, status_code=500)
         # Zpracování výstupu a vrácení dávky (příklad)
         dose_value = 0.0
-        m = re.search(r"Total Effective Dose Equivalent.*?([0-9.]+)", result.stdout)
-        if m:
-            dose_value = float(m.group(1))
+
+        with open("A.SUM", "r") as fsum:
+            lines_sum = fsum.readlines()
+            if lines_sum:
+                last_line = lines_sum[-1].strip()
+                # Najít první číslo ve formátu float (vědecký zápis)            
+                match = re.search(r"([\d\.E\-\+]+)", last_line)
+                dose_value = float(match.group(1)) if match else None
+            else:
+                dose_value = None
+                
     except Exception as e:
         print("Error:", str(e))
         return JSONResponse(content={"status": "error", "error": str(e),"dose_value":0}, status_code=500)
