@@ -9,7 +9,7 @@
  */
 export async function estimateDoseDetailed(flightProfile) {
   try {
-    const response = await fetch('http://localhost:8000/flightprofile', {
+    const response = await fetch('/flightprofile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(flightProfile)

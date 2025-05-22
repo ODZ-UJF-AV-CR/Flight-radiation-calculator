@@ -8,19 +8,16 @@ RUN apt-get update && \
     apt-get install -y python3 python3-pip python3-venv curl unzip && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
+# Install Python dependencies
+RUN pip3 install fastapi uvicorn[standard] pydantic --break-system-packages
+
 # Set workdir
 WORKDIR /app
 
 # Copy backend and static files
 COPY cari_api.py ./
-COPY cari_config ./cari_config
 COPY html ./html
-COPY A.DEG ./
-COPY README.md ./
 COPY CARI_7exe.zip ./
-
-# Install Python dependencies
-RUN pip3 install fastapi uvicorn[standard] pydantic --break-system-packages
 
 RUN unzip CARI_7exe.zip && \
     rm CARI_7exe.zip && \
