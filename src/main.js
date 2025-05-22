@@ -274,9 +274,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     return flightProfile;
   }
 
+  // Odstranění debug panelu s výpisem trasy
+  const debugEl = document.getElementById('flightProfileDebug');
+  if (debugEl) debugEl.remove();
+
   function showFlightProfileDebug(profile) {
-    const debugEl = document.getElementById('flightProfileDebug');
-    if (debugEl) debugEl.textContent = JSON.stringify(profile, null, 2);
+    // Již nic nezobrazovat
   }
 
   // --- Hlavní handler změny bodů ---
@@ -292,7 +295,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     updatePolyline();
     const dose = await estimateDoseDetailed(currentFlightProfile);
     setInputsDisabled(false);
-    doseResult.textContent = `Odhad dávky (detailní model): ${dose.toFixed(1)} μSv (trasa přes ${routePoints.length} bodů, hladina ${flightLevel} m)`;
+    // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
+    let totalTime = 0;
+    if (currentFlightProfile && currentFlightProfile.length > 0) {
+      totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min.toFixed(1);
+    }
+    doseResult.textContent = `Odhad dávky: ${dose.toFixed(1)}uSv\nOdhadovaná doba letu: ${totalTime} min`;
     // 3. Vykreslení trasy
   }
 
@@ -333,9 +341,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     handlePointsChanged(); // Výpočet až po puštění slideru
   });
 
-  function handlePointsChanged() {
-    onPointsChanged();
+  // --- Debounce pro změny v UI (dropdown, slider, vlastní bod) ---
+  let debounceTimeout = null;
+  let isCalculating = false;
+
+  function scheduleCalculation() {
+    if (debounceTimeout) clearTimeout(debounceTimeout);
+    setInputsDisabled(false); // Povolit ovládání během čekání
+    // Okamžitě překresli trasu podle aktuálních bodů
+    currentFlightProfile = generateFlightProfile();
+    showFlightProfileDebug(currentFlightProfile);
+    renderRouteMarkers();
+    updatePolyline();
+    debounceTimeout = setTimeout(() => {
+      setInputsDisabled(true); // Zakázat ovládání těsně před výpočtem
+      isCalculating = true;
+      onPointsChanged().finally(() => {
+        setInputsDisabled(false);
+        isCalculating = false;
+      });
+    }, 2000);
   }
+
+  // --- Úprava handlerů pro všechny UI vstupy ---
+  function handlePointsChanged() {
+    scheduleCalculation();
+  }
+
+  // Dropdowny a slider už volají handlePointsChanged, není třeba měnit jejich onChange/onInput
+  // Funkce enablePickPoint musí také volat handlePointsChanged až po výběru bodu
+  // (již je zajištěno ve flagBtn.onclick)
 
   // Výchozí pozice pro zobrazení celé zeměkoule
   const globeLon = 14.26; // Praha, ale není podstatné, při velké výšce je vidět celá Země
