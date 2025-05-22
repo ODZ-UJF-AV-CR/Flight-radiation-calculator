@@ -47,11 +47,12 @@ h1 {
 #cesiumContainer {
   flex: 1 1 auto;
   height: 100vh;
+  width: calc( 100vw - 400px);
   min-width: 0;
 }
 
 #sidePanel {
-  position: absolute;
+  flex: 1 1 auto;
   top: 0;
   right: 0;
   width: 400px;

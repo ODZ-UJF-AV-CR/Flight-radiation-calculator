@@ -304,10 +304,17 @@ function pickRandomAirports() {
 }
 
 function resetRouteToRandomAirports() {
+  // Odstranit všechny vlastní body z mapy
+  for (let i = 0; i < routePoints.length; i++) {
+    if (routePoints[i] < 0 && window['marker'+i]) {
+      viewer.entities.remove(window['marker'+i]);
+      delete window['marker'+i];
+    }
+  }
   routePoints = pickRandomAirports();
   renderRoutePointsList();
   handlePointsChanged();
-  resetView(); // Přidáno: po restartu aktualizovat pohled na trasu
+  resetView(); // Po restartu aktualizovat pohled na trasu
 }
 
 function resetInactivityTimeout() {
@@ -418,18 +425,30 @@ async function onPointsChanged() {
     // Pokud existuje polylineEntity (trasa), plynule na ni přeletět
     if (polylineEntity) {
       flyToPolyline();
-    } else {
-      // Jinak výchozí pohled na celou zeměkouli
-      viewer.camera.flyTo({
-        destination: Cartesian3.fromDegrees(globeLon, globeLat, globeHeight),
-        orientation: {
-          heading: 0.0,
-          pitch: -1.5,
-          roll: 0.0
-        },
-        duration: 2.5 // plynulý přechod
-      });
+      return;
     }
+    // Dynamicky posunout střed kamery podle šířky pravého panelu
+    const panel = document.getElementById('sidePanel');
+    const panelWidth = panel ? panel.offsetWidth : 0;
+    const winWidth = window.innerWidth;
+    // Poměr panelu vůči oknu (0..1)
+    const panelFrac = Math.min(panelWidth / winWidth, 0.5); // max 50% ochrana
+    // Výchozí střed (Praha)
+    let centerLon = 14.26;
+    let centerLat = 50.100833;
+    const globeHeight = 20000000;
+    // Při velké výšce je 360° ~ šířka okna, takže posun v deg = 180° * panelFrac
+    // (při 50% panelu posuneme o 90°)
+    centerLon -= 180 * panelFrac;
+    viewer.camera.flyTo({
+      destination: Cartesian3.fromDegrees(centerLon, centerLat, globeHeight),
+      orientation: {
+        heading: 0.0,
+        pitch: -1.5,
+        roll: 0.0
+      },
+      duration: 2.5
+    });
   }
 
   document.getElementById('resetView').addEventListener('click', resetView);
