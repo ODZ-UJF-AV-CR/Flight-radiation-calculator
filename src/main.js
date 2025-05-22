@@ -109,6 +109,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         handlePointsChanged();
         renderRoutePointsList();
       };
+      // --- Přidáno: prodloužení timeoutu při otevření dropdownu ---
+      select.addEventListener('focus', () => {
+        scheduleCalculation(30000)
+      });
+      
       pointBox.appendChild(select);
 
       // Vlaječka (vlastní bod) za každým dropdownem
@@ -300,7 +305,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (currentFlightProfile && currentFlightProfile.length > 0) {
       totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min.toFixed(1);
     }
-    doseResult.textContent = `Odhad dávky: ${dose.toFixed(1)}uSv\nOdhadovaná doba letu: ${totalTime} min`;
+    doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}uSv <br> Odhadovaná doba letu: ${totalTime} min`;
     // 3. Vykreslení trasy
   }
 
@@ -345,10 +350,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   let debounceTimeout = null;
   let isCalculating = false;
 
-  function scheduleCalculation() {
+  function scheduleCalculation(timeoutMs = 2000) {
     if (debounceTimeout) clearTimeout(debounceTimeout);
-    setInputsDisabled(false); // Povolit ovládání během čekání
-    // Okamžitě překresli trasu podle aktuálních bodů
+    // Ihned po změně trasy zobrazit animaci jako při výpočtu dávky
+    doseResult.innerHTML = '<span class="loader"></span>';
     currentFlightProfile = generateFlightProfile();
     showFlightProfileDebug(currentFlightProfile);
     renderRouteMarkers();
@@ -360,12 +365,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         setInputsDisabled(false);
         isCalculating = false;
       });
-    }, 2000);
+    }, timeoutMs);
   }
 
   // --- Úprava handlerů pro všechny UI vstupy ---
   function handlePointsChanged() {
-    scheduleCalculation();
+    scheduleCalculation(2000);
   }
 
   // Dropdowny a slider už volají handlePointsChanged, není třeba měnit jejich onChange/onInput
@@ -439,20 +444,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Vykreslit nové markery podle routePoints
     for (let i = 0; i < routePoints.length; i++) {
       let label = '';
-      if (routePoints[i] < 0 && window['marker'+i]) {
-        label = 'Vlastní bod';
-      } else {
-        const airport = airports[routePoints[i]];
-        label = airport ? airport.name : '';
-      }
       let color = Color.RED;
       if (i === routePoints.length - 1) color = Color.BLUE;
       else if (i > 0) color = Color.ORANGE;
       let pos;
       if (routePoints[i] < 0 && window['marker'+i]) {
+        label = 'Vlastní bod';
         pos = window['marker'+i].position.getValue(viewer.clock.currentTime);
+        if (!pos) continue; // Ochrana: vlastní bod nemá pozici
       } else {
         const airport = airports[routePoints[i]];
+        if (!airport) continue; // Ochrana: letiště není definováno
+        label = airport.name;
         pos = Cartesian3.fromDegrees(airport.lon, airport.lat, 0);
       }
       const marker = viewer.entities.add({
