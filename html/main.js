@@ -1,10 +1,7 @@
-import './style.css'
-import 'cesium/Build/Cesium/Widgets/widgets.css';
-import { Viewer, Cartesian3, Entity, Color, Cartesian2, ScreenSpaceEventHandler, ScreenSpaceEventType, Cartographic, Math as CesiumMath, HeadingPitchRange } from 'cesium';
 import { estimateDoseDetailed } from './doseModel.js';
 
-  // --- Skupiny letišť podle regionu dynamicky z CSV ---
-  function groupAirportsByRegion(airports) {
+// --- Skupiny letišť podle regionu dynamicky z CSV ---
+function groupAirportsByRegion(airports) {
     const groups = {};
     for (const airport of airports) {
       const region = airport.region || 'Jiné';
@@ -15,24 +12,13 @@ import { estimateDoseDetailed } from './doseModel.js';
   }
   // Úprava načítání letišť: načti i region
   function fetchAirports() {
-    return fetch('/airports.csv')
-      .then(res => res.text())
-      .then(text => {
-        const lines = text.trim().split('\n');
-        const header = lines[0].split(',');
-        return lines.slice(1).map(line => {
-          const cols = line.split(',');
-          const airport = {};
-          header.forEach((h, i) => airport[h.trim()] = i < cols.length ? cols[i].trim() : '');
-          airport.lat = parseFloat(airport.lat);
-          airport.lon = parseFloat(airport.lon);
-          return airport;
-        });
-      });
+    return fetch('/static/airports.csv')
+        .then(response => response.text())
+        .then(parseAirportsCSV);
   }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  window.CESIUM_BASE_URL = '/Cesium/';
+  window.CESIUM_BASE_URL = '/static/Cesium/';
   document.querySelector('#app').innerHTML = `
     <div id="cesiumContainer"></div>
     <div id="sidePanel">
@@ -43,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <input type="range" id="flightLevel" min="1000" max="12000" step="500" value="10000">
       </div>
       <button id="resetView">Restartovat Pohled</button>
-      <div id="doseResult" style="margin-top: 2em; font-weight: bold; color: #ffe066;"></div>
+      <div id="doseResult" style="margin-top: 2em; font-weight: bold, color: #ffe066;"></div>
       <pre id="flightProfileDebug" style="margin-top:1em; max-height:200px; overflow:auto; background:#222; color:#ffe066; font-size:0.9em; padding:0.5em; border-radius:4px;"></pre>
     </div>
   `;
@@ -521,6 +507,23 @@ async function onPointsChanged() {
   // Vždy po změně trasy volat renderRouteMarkers
   // V renderRoutePointsList a handlePointsChanged přidej volání renderRouteMarkers na konec
 });
+// --- Pomocná funkce pro parsování CSV letišť ---
+function parseAirportsCSV(csv) {
+  const lines = csv.split(/\r?\n/).filter(l => l.trim().length > 0);
+  const header = lines[0].split(',').map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const cols = line.split(',').map(c => c.trim());
+    const airport = {};
+    for (let i = 0; i < header.length; i++) {
+      airport[header[i]] = cols[i];
+    }
+    // Převod číselných hodnot
+    if (airport.lat) airport.lat = parseFloat(airport.lat);
+    if (airport.lon) airport.lon = parseFloat(airport.lon);
+    if (airport.alt) airport.alt = parseFloat(airport.alt);
+    return airport;
+  });
+}
 /*
 Doplnit do style.css:
 .loader {
@@ -537,3 +540,14 @@ Doplnit do style.css:
   100% { transform: rotate(360deg); }
 }
 */
+
+// --- Cesium symboly z globalního objektu (při načítání z CDN) ---
+const Viewer = window.Cesium.Viewer;
+const Cartesian3 = window.Cesium.Cartesian3;
+const Color = window.Cesium.Color;
+const Cartographic = window.Cesium.Cartographic;
+const CesiumMath = window.Cesium.Math;
+const ScreenSpaceEventHandler = window.Cesium.ScreenSpaceEventHandler;
+const ScreenSpaceEventType = window.Cesium.ScreenSpaceEventType;
+const HeadingPitchRange = window.Cesium.HeadingPitchRange;
+const Cartesian2 = window.Cesium.Cartesian2;
