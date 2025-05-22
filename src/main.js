@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelector('#app').innerHTML = `
     <div id="cesiumContainer"></div>
     <div id="sidePanel">
+      <h2 style="margin:0 0 1em 0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Oddysey - Flights</h2>
       <div id="routePointsList"></div>
       <div style="margin: 1em 0;">
         <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label><br>
@@ -287,27 +288,54 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Již nic nezobrazovat
   }
 
-  // --- Hlavní handler změny bodů ---
-  async function onPointsChanged() {
-    // 1. Vygeneruj a ulož flightProfile
-    currentFlightProfile = generateFlightProfile();
-    showFlightProfileDebug(currentFlightProfile);
-    if (!currentFlightProfile || currentFlightProfile.length < 2) return;
-    // 2. Výpočet dávky
-    showDoseLoading();
-    setInputsDisabled(true);
-    renderRouteMarkers();
-    updatePolyline();
-    const dose = await estimateDoseDetailed(currentFlightProfile);
-    setInputsDisabled(false);
-    // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
-    let totalTime = 0;
-    if (currentFlightProfile && currentFlightProfile.length > 0) {
-      totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min.toFixed(1);
-    }
-    doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}uSv <br> Odhadovaná doba letu: ${totalTime} min`;
-    // 3. Vykreslení trasy
+  let lastCalculationTimeout = null;
+
+function pickRandomAirports() {
+  if (!airports || airports.length < 2) return [0, 1];
+  let idx1 = 0; // První letiště vždy první v seznamu
+  let idx2;
+  do {
+    idx2 = Math.floor(Math.random() * airports.length);
+  } while (idx2 === idx1);
+  return [idx1, idx2];
+}
+
+function resetRouteToRandomAirports() {
+  routePoints = pickRandomAirports();
+  renderRoutePointsList();
+  handlePointsChanged();
+  resetView(); // Přidáno: po restartu aktualizovat pohled na trasu
+}
+
+function resetInactivityTimeout() {
+  if (lastCalculationTimeout) clearTimeout(lastCalculationTimeout);
+  lastCalculationTimeout = setTimeout(() => {
+    resetRouteToRandomAirports();
+  }, 2*60* 1000); // 5 minut
+}
+
+// --- Hlavní handler změny bodů ---
+async function onPointsChanged() {
+  // 1. Vygeneruj a ulož flightProfile
+  currentFlightProfile = generateFlightProfile();
+  showFlightProfileDebug(currentFlightProfile);
+  if (!currentFlightProfile || currentFlightProfile.length < 2) return;
+  // 2. Výpočet dávky
+  showDoseLoading();
+  setInputsDisabled(true);
+  renderRouteMarkers();
+  updatePolyline();
+  const dose = await estimateDoseDetailed(currentFlightProfile);
+  setInputsDisabled(false);
+  // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
+  let totalTime = 0;
+  if (currentFlightProfile && currentFlightProfile.length > 0) {
+    totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min.toFixed(1);
   }
+  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}uSv <br> Odhadovaná doba letu: ${totalTime} min`;
+  // 3. Vykreslení trasy
+  resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
+}
 
   // --- updatePolyline používá pouze currentFlightProfile ---
   function updatePolyline() {
