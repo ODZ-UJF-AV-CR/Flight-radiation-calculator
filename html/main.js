@@ -36,6 +36,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const viewer = new Viewer('cesiumContainer', {
     animation: false, // skryje panel s rychlostí
     timeline: false,  // skryje časovou osu
+    baseLayerPicker: false,
+    fullscreenButton: false,
+    geocoder: false,
+    homeButton: false,
+    infoBox: false,
+    sceneModePicker: false,
+    selectionIndicator: false,
+    navigationHelpButton: true, // pouze toto true
+    navigationInstructionsInitiallyVisible: true, // volitelné: zobrazit nápovědu hned
+    vrButton: false,
+    projectionPicker: false,
   });
 
   const airports = await fetchAirports();
