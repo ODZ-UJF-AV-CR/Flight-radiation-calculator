@@ -328,7 +328,7 @@ async function onPointsChanged() {
   if (currentFlightProfile && currentFlightProfile.length > 0) {
     totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min.toFixed(1);
   }
-  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}uSv <br> Odhadovaná doba letu: ${totalTime} min`;
+  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}&#181;Sv <br> Odhadovaná doba letu: ${totalTime} min`;
   // 3. Vykreslení trasy
   resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
 }

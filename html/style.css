@@ -55,8 +55,6 @@ h1 {
   flex: 1 1 auto;
   top: 0;
   right: 0;
-  width: 400px;
-  min-height: 100vh;
   background: rgba(30, 30, 40, 0.98);
   color: #fff;
   z-index: 10;
