@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelector('#app').innerHTML = `
     <div id="cesiumContainer"></div>
     <div id="sidePanel">
-      <h2 style="margin:0 0 1em 0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Oddysey - Flights</h2>
+      <h2 style="margin:0 0 1em 0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Odyssey - Flights</h2>
       <div id="routePointsList"></div>
       <div style="margin: 1em 0;">
         <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label><br>
