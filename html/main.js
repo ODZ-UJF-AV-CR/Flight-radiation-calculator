@@ -343,9 +343,13 @@ async function onPointsChanged() {
   // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
   let totalTime = 0;
   if (currentFlightProfile && currentFlightProfile.length > 0) {
-    totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min.toFixed(1);
+    totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min;
   }
-  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}&#181;Sv <br> Odhadovaná doba letu: ${totalTime} min`;
+  // Převod na hodiny a minuty
+  let hours = Math.floor(totalTime / 60);
+  let minutes = Math.round(totalTime % 60);
+  let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}&#181;Sv <br> Odhadovaná doba letu: ${timeStr}`;
   // 3. Vykreslení trasy
   resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
 }
