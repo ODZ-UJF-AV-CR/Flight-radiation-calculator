@@ -18,16 +18,20 @@ WORKDIR /app
 COPY cari_api.py ./
 COPY html ./html
 COPY CARI_7exe.zip ./
+COPY MV-DATES.zip ./
 
 RUN unzip CARI_7exe.zip && \
     rm CARI_7exe.zip && \
     mv CARI_7_DVD/* . && \
     rm -rf CARI_7_DVD
 
+RUN unzip MV-DATES.zip && \
+    rm MV-DATES.zip && \
+    mv MV-DATES.L99 SOLARMOD
+    
 RUN chmod +x cari-7_linux_intel_exe
 
 COPY cari_config/CARI.INI ./
-COPY cari_config/DEFAULT.INP ./
 
 # Expose port
 EXPOSE 8000

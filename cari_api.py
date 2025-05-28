@@ -34,6 +34,10 @@ class Point(BaseModel):
     alt_ft: float
     time_min: float
 
+class FlightProfileRequest(BaseModel):
+    date: str  # ve formátu YYYY/MM/DD
+    points: List[Point]
+
 def decimal_to_deg_min(val, is_lat):
     deg = int(abs(val))
     minutes = (abs(val) - deg) * 60
@@ -44,10 +48,13 @@ def decimal_to_deg_min(val, is_lat):
     return deg, minutes, hemi
 
 @app.post("/flightprofile")
-def receive_points(points: List[Point]):
+def receive_points(req: FlightProfileRequest):
     try:
+        # Datum lze použít např. pro logování nebo další zpracování
+        date = req.date
+        points = req.points
         lines = [
-            "01/2002, FL-27                           ",
+            f"{date}, FL-27                           ",
             "DEG MIN N/S DEG MIN E/W FEET TIME(MIN)   "
         ]
         for p in points:
@@ -60,7 +67,15 @@ def receive_points(points: List[Point]):
         with open("A.DEG", "w") as f:
             for l in lines:
                 f.write(l + "\n")
-        # Spuštění externího programu (přizpůsobte cestu)
+
+        with open("DEFAULT.INP", "w") as f:
+            f.write(f"{date}\n")
+            f.write(" 0\n")
+            f.write(" 0\n")
+            f.write(" 4\n")
+            f.write("A.DEG\n")
+            f.write("end of generated file\n")
+
         result = subprocess.run(["./cari-7_linux_intel_exe"], capture_output=True, text=True)
         print("STDOUT:", result.stdout)
         if(result.returncode != 0):

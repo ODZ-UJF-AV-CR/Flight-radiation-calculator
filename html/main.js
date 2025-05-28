@@ -26,7 +26,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div id="routePointsList"></div>
       <div style="margin: 1em 0;">
         <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label><br>
-        <input type="range" id="flightLevel" min="1000" max="12000" step="500" value="10000">
+        <input type="range" id="flightLevel" min="1000" max="15000" step="500" value="10000">
+      </div>
+      <div id="flightDateRow" style="margin: 1em 0; display: flex; align-items: center; gap: 0.7em; cursor: pointer;">
+        <label for="flightDate" style="margin:0; cursor: pointer;">Datum letu:</label>
+        <input type="date" id="flightDate" min="2000-01-01" max="2025-02-01" value="2025-01-01" style="cursor: pointer;">
       </div>
       <button id="resetView">Restartovat Pohled</button>
       <div id="doseResult" style="margin-top: 2em; font-weight: bold, color: #ffe066;"></div>
@@ -59,6 +63,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Funkce pro povolení/zakázání vstupů během výpočtu
   function setInputsDisabled(disabled) {
     flightLevelInput.disabled = disabled;
+    flightDateInput.disabled = disabled; // Zablokovat volbu data letu během výpočtu
     // Zakázat všechny dropdowny a tlačítka v seznamu bodů
     document.querySelectorAll('.route-airport-select').forEach(el => el.disabled = disabled);
     document.querySelectorAll('.add-btn, .remove-btn, .flag-btn').forEach(el => el.disabled = disabled);
@@ -332,7 +337,8 @@ async function onPointsChanged() {
   setInputsDisabled(true);
   renderRouteMarkers();
   updatePolyline();
-  const dose = await estimateDoseDetailed(currentFlightProfile);
+  let curDate = new Date(document.getElementById('flightDate').value);
+  const dose = await estimateDoseDetailed(currentFlightProfile, curDate);
   setInputsDisabled(false);
   // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
   let totalTime = 0;
@@ -380,6 +386,39 @@ async function onPointsChanged() {
     flightLevelValue.textContent = flightLevel;
     handlePointsChanged(); // Výpočet až po puštění slideru
   });
+
+  // --- Otevření výběru datumu při kliknutí kamkoliv na řádek ---
+  const flightDateRow = document.getElementById('flightDateRow');
+  const flightDateInput = document.getElementById('flightDate');
+  if (flightDateRow && flightDateInput) {
+    flightDateRow.addEventListener('click', (e) => {
+      // Zabránit dvojímu otevření při kliknutí přímo na input
+      if (e.target !== flightDateInput) {
+        flightDateInput.focus();
+        flightDateInput.click();
+        // Pokus o otevření panelu kalendáře i na dotykových zařízeních
+        if (typeof flightDateInput.showPicker === 'function') {
+          flightDateInput.showPicker();
+        }
+      }
+    });
+    // Zachovat i původní chování pro změnu datumu
+    flightDateInput.addEventListener('input', () => {
+      handlePointsChanged();
+    });
+    // --- Nově: vždy otevřít picker při kliknutí na input ---
+    flightDateInput.addEventListener('click', (e) => {
+      if (typeof flightDateInput.showPicker === 'function') {
+        flightDateInput.showPicker();
+      }
+    });
+    // --- Nově: otevřít picker i při focusu (pro dotyková zařízení) ---
+    flightDateInput.addEventListener('focus', (e) => {
+      if (typeof flightDateInput.showPicker === 'function') {
+        flightDateInput.showPicker();
+      }
+    });
+  }
 
   // --- Debounce pro změny v UI (dropdown, slider, vlastní bod) ---
   let debounceTimeout = null;
