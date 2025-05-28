@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div id="routePointsList"></div>
       <div style="margin: 1em 0;">
         <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label><br>
-        <input type="range" id="flightLevel" min="1000" max="15000" step="500" value="10000">
+        <input type="range" id="flightLevel" min="1000" max="16000" step="500" value="10000">
       </div>
       <div id="flightDateRow" style="margin: 1em 0; display: flex; align-items: center; gap: 0.7em; cursor: pointer;">
         <label for="flightDate" style="margin:0; cursor: pointer;">Datum letu:</label>

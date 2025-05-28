@@ -6,6 +6,16 @@ Karlovy Vary (KLV),50.203056,12.914722,Czechia
 Pardubice (PED),50.013333,15.738611,Czechia
 Londýn (LHR),51.4706,-0.461941,Europe
 Paříž (CDG),49.0097,2.5479,Europe
+Barcelona El Prat (BCN),41.2974,2.0833,Europe
+Řím Fiumicino (FCO),41.8003,12.2389,Europe
+Heraklion Nikos Kazantzakis (HER),35.3397,25.1803,Europe
+Split (SPU),43.5389,16.2981,Europe
+Athény Eleftherios Venizelos (ATH),37.9364,23.9445,Europe
+Keflavík Intl (KEF),63.9850,-22.6056,Europe
+Oslo Gardermoen (OSL),60.1939,11.1004,Europe
+Helsinki Vantaa (HEL),60.3172,24.9633,Europe
+Stockholm Arlanda (ARN),59.6519,17.9186,Europe
+Mnichov Franz Josef Strauß (MUC),48.3538,11.7861,Europe
 Denver (DEN),39.8561,-104.6737,North America
 New York (JFK),40.6413,-73.7781,North America
 Salt Lake City (SLC),40.7899,-111.9791,North America
@@ -18,6 +28,9 @@ Cancun Intl (CUN),21.0365,-86.8771,North America
 Sao Paulo Guarulhos (GRU),-23.4356,-46.4731,South America
 Buenos Aires Ezeiza (EZE),-34.8222,-58.5358,South America
 Santiago Arturo Merino Benitez (SCL),-33.3930,-70.7858,South America
+Montevideo Carrasco (MVD),-34.8384,-56.0308,South America
+Punta Arenas Presidente Ibáñez (PUQ),-53.0026,-70.8546,South America
+Ushuaia Malvinas Argentinas (USH),-54.8433,-68.2958,South America
 Sydney Kingsford Smith (SYD),-33.9399,151.1753,Australia
 Melbourne Tullamarine (MEL),-37.6733,144.8433,Australia
 Brisbane Intl (BNE),-27.3842,153.1175,Australia
@@ -35,3 +48,4 @@ Bangkok Suvarnabhumi (BKK),13.6900,100.7501,Asia
 Dakar Blaise Diagne (DSS),14.6700,-17.0733,Africa
 Cairo Intl (CAI),30.1120,31.4000,Africa
 Johannesburg OR Tambo (JNB),-26.1337,28.2420,Africa
+Berlín Brandenburg (BER),52.3667,13.5033,Europe
