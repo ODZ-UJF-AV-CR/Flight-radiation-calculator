@@ -7,12 +7,20 @@
  * @param {Array<{lat: number, lon: number, alt_ft: number, time_min: number}>} flightProfile - pole bodů s výškou ve stopách a časem v minutách od začátku letu
  * @returns {number} dávka v mikroSievertec (uSv)
  */
-export async function estimateDoseDetailed(flightProfile, date) {
+export async function estimateDoseDetailed(flightProfile,date) {
   try {
-    const body = {
-      date: date instanceof Date ? date.toISOString().slice(0, 10) : String(date),
-      points: flightProfile
-    };
+
+    // convert date to yyyy/mm/dd format
+    let day= date.getDate().toString().padStart(2, '0');
+    let month = (date.getMonth() + 1).toString().padStart(2, '0'); // měsíc je 0-indexovaný
+    let year = date.getFullYear();
+    let dateString = `${year}/${month}/${day}`;
+ 
+    let body = {
+      "date": dateString,
+      "points": flightProfile
+    }
+
     const response = await fetch('/flightprofile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
