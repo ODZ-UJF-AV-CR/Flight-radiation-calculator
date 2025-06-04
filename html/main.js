@@ -349,7 +349,7 @@ async function onPointsChanged() {
   let hours = Math.floor(totalTime / 60);
   let minutes = Math.round(totalTime % 60);
   let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
-  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)}&#181;Sv <br> Odhadovaná doba letu: ${timeStr}`;
+  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr}`;
   // 3. Vykreslení trasy
   resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
 }

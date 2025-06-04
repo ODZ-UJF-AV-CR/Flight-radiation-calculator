@@ -8,6 +8,7 @@ import math
 import re
 import subprocess
 import os
+import threading
 
 app = FastAPI()
 
@@ -47,9 +48,13 @@ def decimal_to_deg_min(val, is_lat):
         hemi = 'E' if val >= 0 else 'W'
     return deg, minutes, hemi
 
+flightprofile_lock = threading.Lock()
+
 @app.post("/flightprofile")
 def receive_points(req: FlightProfileRequest):
-    try:
+    if not flightprofile_lock.acquire(blocking=True, timeout=30):
+            return JSONResponse(content={"status": "error", "error": "Výpočet již probíhá, zkuste to prosím za chvíli.", "dose_value": 0}, status_code=429)
+    try:        
         # Datum lze použít např. pro logování nebo další zpracování
         date = req.date
         points = req.points
@@ -97,4 +102,6 @@ def receive_points(req: FlightProfileRequest):
     except Exception as e:
         print("Error:", str(e))
         return JSONResponse(content={"status": "error", "error": str(e),"dose_value":0}, status_code=500)
+    finally:
+        flightprofile_lock.release()
     return {"status": "success", "dose_value": dose_value}
