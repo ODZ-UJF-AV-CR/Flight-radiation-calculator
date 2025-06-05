@@ -612,3 +612,50 @@ const ScreenSpaceEventHandler = window.Cesium.ScreenSpaceEventHandler;
 const ScreenSpaceEventType = window.Cesium.ScreenSpaceEventType;
 const HeadingPitchRange = window.Cesium.HeadingPitchRange;
 const Cartesian2 = window.Cesium.Cartesian2;
+
+// --- Kontrola přihlášení a zobrazení login formuláře ---
+async function checkAuthAndShowApp() {
+  const resp = await fetch('/api/is_authenticated');
+  const isAuth = await resp.json();
+  if (isAuth === true) {
+    document.getElementById('app').style.display = '';
+    document.getElementById('loginPanel').style.display = 'none';
+  } else {
+    document.getElementById('app').style.display = 'none';
+    document.getElementById('loginPanel').style.display = '';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Přidat login panel do DOMu
+  const loginHtml = `
+    <div id="loginPanel" style="display:none; max-width:400px; margin:2em auto; padding:2em; background:#222; border-radius:8px; box-shadow:0 2px 8px #0008;">
+      <h2 style="color:#ffe066;">Přihlášení</h2>
+      <form id="loginForm">
+        <input type="password" id="loginPassword" placeholder="Zadejte heslo" style="width:100%;padding:0.5em;margin-bottom:1em;" autocomplete="current-password">
+        <button type="submit" style="width:100%;padding:0.7em;">Přihlásit</button>
+        <div id="loginError" style="color:#ff6666;margin-top:1em;"></div>
+      </form>
+    </div>
+  `;
+  document.body.insertAdjacentHTML('afterbegin', loginHtml);
+  checkAuthAndShowApp();
+
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const password = document.getElementById('loginPassword').value;
+    const resp = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      document.getElementById('loginError').textContent = '';
+      checkAuthAndShowApp();
+      location.reload(); // pro jistotu reload, aby se načetly cookies
+    } else {
+      document.getElementById('loginError').textContent = data.error || 'Chyba přihlášení';
+    }
+  });
+});

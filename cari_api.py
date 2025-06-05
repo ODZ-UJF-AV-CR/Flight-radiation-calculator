@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Body
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
@@ -10,6 +10,10 @@ import subprocess
 import os
 import threading
 import json
+import hashlib
+import time
+
+
 
 app = FastAPI()
 
@@ -109,13 +113,46 @@ def receive_points(req: FlightProfileRequest):
 
 # Načtení ion_key z config.json při startu
 ion_token = None
+password = None
 with open('config.json', 'r') as f:
     config = json.load(f)
     ion_token = config.get('ion_key', None)
+    password = config.get('password', None)
 
 @app.get("/ion_token")
-def get_ion_token():
+def get_ion_token(request: Request):
+    if not is_authenticated(request):
+        return JSONResponse(content={"error": "Unauthorized"}, status_code=401)
     if ion_token:
         return {"ion_token": ion_token}
     else:
         return JSONResponse(content={"error": "ion_key not set"}, status_code=500)
+    
+
+# Rate limiting: login attempts globally (not per IP)
+last_login_attempt = 0.0
+LOGIN_RATE_LIMIT_SECONDS = 30
+
+@app.post("/api/login")
+def login(request: Request, data: dict = Body(...)):
+    global last_login_attempt
+    now = time.time()
+    if now - last_login_attempt < LOGIN_RATE_LIMIT_SECONDS:
+        retry_after = int(LOGIN_RATE_LIMIT_SECONDS - (now - last_login_attempt))
+        return JSONResponse({"success": False, "error": f"Příliš časté pokusy o přihlášení. Zkuste znovu za {retry_after} s."}, status_code=429)
+    last_login_attempt = now
+    password = data.get("password", "")
+    expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
+    if password == password:
+        response = JSONResponse({"success": True})
+        response.set_cookie(key="flights_session", value=expected, httponly=True, max_age=60*60*8)
+        return response
+    return JSONResponse({"success": False, "error": "Špatné heslo."}, status_code=401)
+
+@app.get("/api/is_authenticated")
+def is_authenticated(request: Request):
+    session = request.cookies.get("flights_session")
+    expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
+    print(f"Session: {session}, Expected: {expected}")
+    return session == expected
+
