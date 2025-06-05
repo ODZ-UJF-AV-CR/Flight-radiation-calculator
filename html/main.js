@@ -37,9 +37,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       <pre id="flightProfileDebug" style="margin-top:1em; max-height:200px; overflow:auto; background:#222; color:#ffe066; font-size:0.9em; padding:0.5em; border-radius:4px;"></pre>
     </div>
   `;
+  const resp = await fetch('/ion_token');
+  if (!resp.ok) throw new Error('Nelze získat Cesium ion token');
+  const data = await resp.json();
+  const apiKey = data.ion_token;
+
+  Cesium.Ion.defaultAccessToken = apiKey;
+
   const viewer = new Viewer('cesiumContainer', {
-    animation: false, // skryje panel s rychlostí
-    timeline: false,  // skryje časovou osu
+    animation: false,
+    timeline: false,
     baseLayerPicker: false,
     fullscreenButton: false,
     geocoder: false,
@@ -47,10 +54,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     infoBox: false,
     sceneModePicker: false,
     selectionIndicator: false,
-    navigationHelpButton: true, // pouze toto true
-    navigationInstructionsInitiallyVisible: true, // volitelné: zobrazit nápovědu hned
+    navigationHelpButton: true,
+    navigationInstructionsInitiallyVisible: true,
     vrButton: false,
-    projectionPicker: false,
+    projectionPicker: false
   });
 
   const airports = await fetchAirports();

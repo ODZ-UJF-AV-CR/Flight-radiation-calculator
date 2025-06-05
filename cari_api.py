@@ -9,6 +9,7 @@ import re
 import subprocess
 import os
 import threading
+import json
 
 app = FastAPI()
 
@@ -105,3 +106,16 @@ def receive_points(req: FlightProfileRequest):
     finally:
         flightprofile_lock.release()
     return {"status": "success", "dose_value": dose_value}
+
+# Načtení ion_key z config.json při startu
+ion_token = None
+with open('config.json', 'r') as f:
+    config = json.load(f)
+    ion_token = config.get('ion_key', None)
+
+@app.get("/ion_token")
+def get_ion_token():
+    if ion_token:
+        return {"ion_token": ion_token}
+    else:
+        return JSONResponse(content={"error": "ion_key not set"}, status_code=500)
