@@ -2,6 +2,8 @@
 
 Tato aplikace vizalizuje trajektorii letu Pomocí CesiumJS a vypočítá přibližnou dávku v průběhu letu pomocí CARI-7 modelu. 
 
+Aplikace byla vytvořena pomocí github copilot agenta.
+
 ## CesiumJS
 Pro více informací navštivte https://cesium.com/platform/cesiumjs/
 
