@@ -1,22 +1,14 @@
-# CesiumJS Globe App
+# Cosmic Oddysey: Flights
 
-Tato aplikace zobrazuje 3D glóbus pomocí CesiumJS v prostředí Vite.
+Tato aplikace vizalizuje trajektorii mezi lety a yypočítá přibližnou dávku v průběhu letu pomocí CARI-7 modelu
 
 ## Spuštění projektu
-
-1. Nainstalujte závislosti (již provedeno):
-   ```bash
-   npm install
-   ```
-2. Spusťte vývojový server:
-   ```bash
-   npm run dev
-   ```
-3. Otevřete zobrazenou adresu v prohlížeči (obvykle http://localhost:5173).
-
-## Struktura projektu
-- `src/main.js` – hlavní inicializace CesiumJS
-- `index.html` – základní HTML šablona
+  - nastavte heslo a CesiumIon Key v souboru config.json (viz vzorový soubor
+  - sestavte docker kontejner: docker build -t cosmic_oddysey_flights -f cosmicOddyseyFlights.Dockerfile .
+  - spuste kontejner docker run -dp 8000 -n cosmic_oddysey_flights cosmic_oddysey_flights
+  - užívejte si v prohlížeči na stránce http://localhost:8000
+  - pro transfer docker image využijte docker save --output cosmic_oddysey_flights.tar cosmic_oddysey_flights
+  - pro načtení docker load cosmic_oddysey_flights.tar
 
 ## CesiumJS
 Pro více informací navštivte https://cesium.com/platform/cesiumjs/
