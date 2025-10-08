@@ -16,6 +16,7 @@ WORKDIR /app
 
 # Copy backend and static files
 COPY cari_api.py ./
+COPY config.json ./
 COPY html ./html
 COPY CARI_7exe.zip ./
 COPY MV-DATES.zip ./
