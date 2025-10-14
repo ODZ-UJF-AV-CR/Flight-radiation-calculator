@@ -24,6 +24,9 @@ Pro více informací navštivte https://www.faa.gov/data_research/research/med_h
 ```
   - užívejte si v prohlížeči na stránce [http://localhost:8000](http://localhost:8000)
  
+ 
+ ![Běžící flight radiation calculator ve webovém prohlížeči](doc/img/flight_radiation_calculator_web_interface.png)
+ 
 Běžící kontejner pak lze vypnout pomocí 
 
     sudo docker stop cosmic_oddysey_flights  
