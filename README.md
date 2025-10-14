@@ -1,4 +1,4 @@
-# Flight radiation calculator (Cosmic Oddysey)
+# Flight radiation calculator (Cosmic Odyssey)
 
 Tato aplikace vizalizuje trajektorii letu Pomocí CesiumJS a vypočítá přibližnou dávku v průběhu letu pomocí CARI-7 modelu. 
 
