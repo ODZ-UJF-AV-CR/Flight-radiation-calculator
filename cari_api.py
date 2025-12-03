@@ -71,29 +71,30 @@ if not os.path.exists(cari_exe):
             zip_ref.extractall(DATA_DIR)
         print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
         
-        # Přejmenovat MV-DATES.L99 na SOLARMOD
+        # Přejmenovat MV-DATES.L99 na SOLARMOD (soubor, ne složka!)
         mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
         solarmod_file = os.path.join(DATA_DIR, "SOLARMOD")
         print(f"[INIT] MV-DATES.L99: {mv_file}, exists: {os.path.exists(mv_file)}")
-        print(f"[INIT] SOLARMOD target: {solarmod_file}, exists: {os.path.exists(solarmod_file)}")
-        
         if os.path.exists(mv_file):
+            print(f"[INIT] Is MV-DATES.L99 a file? {os.path.isfile(mv_file)}")
+        print(f"[INIT] SOLARMOD target: {solarmod_file}, exists: {os.path.exists(solarmod_file)}")
+        if os.path.exists(solarmod_file):
+            print(f"[INIT] Is SOLARMOD a file? {os.path.isfile(solarmod_file)}, dir? {os.path.isdir(solarmod_file)}")
+        
+        if os.path.exists(mv_file) and os.path.isfile(mv_file):
+            # Odstranit existující SOLARMOD (může být soubor nebo omylem složka)
             if os.path.exists(solarmod_file):
                 print(f"[INIT] SOLARMOD already exists, removing...")
                 if os.path.isdir(solarmod_file):
+                    print(f"[INIT]   Removing SOLARMOD directory")
                     shutil.rmtree(solarmod_file)
                 else:
+                    print(f"[INIT]   Removing SOLARMOD file")
                     os.remove(solarmod_file)
-            print(f"[INIT] Moving {mv_file} -> {solarmod_file}")
-            shutil.move(mv_file, solarmod_file)
-    
-    # Zkopírovat CARI.INI
-    cari_ini_src = os.path.join(APP_DIR, "CARI.INI")
-    cari_ini_dst = os.path.join(DATA_DIR, "CARI.INI")
-    print(f"[INIT] CARI.INI: {cari_ini_src} -> {cari_ini_dst}")
-    if os.path.exists(cari_ini_src) and not os.path.exists(cari_ini_dst):
-        print(f"[INIT] Copying CARI.INI")
-        shutil.copy(cari_ini_src, cari_ini_dst)
+            print(f"[INIT] Renaming {mv_file} -> {solarmod_file}")
+            os.rename(mv_file, solarmod_file)
+        else:
+            print(f"[INIT] Warning: MV-DATES.L99 not found or is not a file")
     
     # Nastavit spustitelnost CARI exe
     cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
@@ -105,6 +106,20 @@ if not os.path.exists(cari_exe):
     print(f"[INIT] CARI-7 extraction complete. Final DATA_DIR contents: {os.listdir(DATA_DIR)}")
 else:
     print(f"[INIT] CARI already extracted (cari-7_linux_intel_exe exists)")
+
+# Vždy zkopírovat konfigurační soubory z cari_config (při každém startu)
+print(f"[INIT] Copying config files from cari_config...")
+cari_config_dir = os.path.join(APP_DIR, "cari_config")
+if os.path.exists(cari_config_dir):
+    for config_file in os.listdir(cari_config_dir):
+        src = os.path.join(cari_config_dir, config_file)
+        dst = os.path.join(DATA_DIR, config_file)
+        if os.path.isfile(src):
+            print(f"[INIT]   Copying {config_file}: {src} -> {dst}")
+            shutil.copy2(src, dst)
+    print(f"[INIT] Config files copied.")
+else:
+    print(f"[INIT] Warning: cari_config directory not found at {cari_config_dir}")
 
 app = FastAPI()
 
