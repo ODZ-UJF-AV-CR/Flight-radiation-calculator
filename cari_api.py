@@ -26,54 +26,89 @@ import shutil
 
 cari_exe_marker = os.path.join(DATA_DIR, ".cari_extracted")
 if not os.path.exists(cari_exe_marker):
-    print("Extracting CARI-7 to /app/data...")
+    print(f"[INIT] Extracting CARI-7 to {DATA_DIR}...")
+    print(f"[INIT] APP_DIR: {APP_DIR}")
+    print(f"[INIT] DATA_DIR contents before extraction: {os.listdir(DATA_DIR) if os.path.exists(DATA_DIR) else 'does not exist'}")
     
     # Rozbalit CARI_7exe.zip
     cari_zip = os.path.join(APP_DIR, "CARI_7exe.zip")
+    print(f"[INIT] CARI zip: {cari_zip}, exists: {os.path.exists(cari_zip)}")
     if os.path.exists(cari_zip):
+        print(f"[INIT] Extracting {cari_zip}...")
         with zipfile.ZipFile(cari_zip, 'r') as zip_ref:
             zip_ref.extractall(DATA_DIR)
+        print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
+        
         # Přesunout obsah CARI_7_DVD do DATA_DIR
         cari_dvd_dir = os.path.join(DATA_DIR, "CARI_7_DVD")
+        print(f"[INIT] CARI_7_DVD dir: {cari_dvd_dir}, exists: {os.path.exists(cari_dvd_dir)}")
         if os.path.exists(cari_dvd_dir):
+            print(f"[INIT] Moving files from CARI_7_DVD...")
             for item in os.listdir(cari_dvd_dir):
                 src = os.path.join(cari_dvd_dir, item)
                 dst = os.path.join(DATA_DIR, item)
+                print(f"[INIT]   Moving {item}: {src} -> {dst}")
                 if os.path.isdir(src):
                     if os.path.exists(dst):
+                        print(f"[INIT]   Removing existing dir {dst}")
                         shutil.rmtree(dst)
                     shutil.move(src, dst)
                 else:
+                    if os.path.exists(dst):
+                        print(f"[INIT]   Removing existing file {dst}")
+                        os.remove(dst)
                     shutil.move(src, dst)
+            print(f"[INIT] Removing CARI_7_DVD dir")
             shutil.rmtree(cari_dvd_dir)
     
     # Rozbalit MV-DATES.zip
     mv_zip = os.path.join(APP_DIR, "MV-DATES.zip")
+    print(f"[INIT] MV-DATES zip: {mv_zip}, exists: {os.path.exists(mv_zip)}")
     if os.path.exists(mv_zip):
+        print(f"[INIT] Extracting {mv_zip}...")
         with zipfile.ZipFile(mv_zip, 'r') as zip_ref:
             zip_ref.extractall(DATA_DIR)
+        print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
+        
         # Přejmenovat MV-DATES.L99 na SOLARMOD
         mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
         solarmod_file = os.path.join(DATA_DIR, "SOLARMOD")
+        print(f"[INIT] MV-DATES.L99: {mv_file}, exists: {os.path.exists(mv_file)}")
+        print(f"[INIT] SOLARMOD target: {solarmod_file}, exists: {os.path.exists(solarmod_file)}")
+        
         if os.path.exists(mv_file):
+            if os.path.exists(solarmod_file):
+                print(f"[INIT] SOLARMOD already exists, removing...")
+                if os.path.isdir(solarmod_file):
+                    shutil.rmtree(solarmod_file)
+                else:
+                    os.remove(solarmod_file)
+            print(f"[INIT] Moving {mv_file} -> {solarmod_file}")
             shutil.move(mv_file, solarmod_file)
     
     # Zkopírovat CARI.INI
     cari_ini_src = os.path.join(APP_DIR, "CARI.INI")
     cari_ini_dst = os.path.join(DATA_DIR, "CARI.INI")
+    print(f"[INIT] CARI.INI: {cari_ini_src} -> {cari_ini_dst}")
     if os.path.exists(cari_ini_src) and not os.path.exists(cari_ini_dst):
+        print(f"[INIT] Copying CARI.INI")
         shutil.copy(cari_ini_src, cari_ini_dst)
     
     # Nastavit spustitelnost CARI exe
     cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
+    print(f"[INIT] CARI exe: {cari_exe}, exists: {os.path.exists(cari_exe)}")
     if os.path.exists(cari_exe):
+        print(f"[INIT] Setting executable permissions")
         os.chmod(cari_exe, 0o755)
     
     # Označit jako rozbalené
+    print(f"[INIT] Creating marker {cari_exe_marker}")
     with open(cari_exe_marker, 'w') as f:
         f.write("extracted")
     
-    print("CARI-7 extraction complete.")
+    print(f"[INIT] CARI-7 extraction complete. Final DATA_DIR contents: {os.listdir(DATA_DIR)}")
+else:
+    print(f"[INIT] CARI already extracted (marker exists)")
 
 app = FastAPI()
 
