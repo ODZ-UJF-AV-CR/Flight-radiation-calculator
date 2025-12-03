@@ -24,8 +24,9 @@ os.makedirs(DATA_DIR, exist_ok=True)
 import zipfile
 import shutil
 
-cari_exe_marker = os.path.join(DATA_DIR, ".cari_extracted")
-if not os.path.exists(cari_exe_marker):
+# Vždy zkontrolovat a případně rozbalit CARI (i když soubory existují)
+cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
+if not os.path.exists(cari_exe):
     print(f"[INIT] Extracting CARI-7 to {DATA_DIR}...")
     print(f"[INIT] APP_DIR: {APP_DIR}")
     print(f"[INIT] DATA_DIR contents before extraction: {os.listdir(DATA_DIR) if os.path.exists(DATA_DIR) else 'does not exist'}")
@@ -101,14 +102,9 @@ if not os.path.exists(cari_exe_marker):
         print(f"[INIT] Setting executable permissions")
         os.chmod(cari_exe, 0o755)
     
-    # Označit jako rozbalené
-    print(f"[INIT] Creating marker {cari_exe_marker}")
-    with open(cari_exe_marker, 'w') as f:
-        f.write("extracted")
-    
     print(f"[INIT] CARI-7 extraction complete. Final DATA_DIR contents: {os.listdir(DATA_DIR)}")
 else:
-    print(f"[INIT] CARI already extracted (marker exists)")
+    print(f"[INIT] CARI already extracted (cari-7_linux_intel_exe exists)")
 
 app = FastAPI()
 
