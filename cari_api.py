@@ -55,6 +55,10 @@ def decimal_to_deg_min(val, is_lat):
 
 flightprofile_lock = threading.Lock()
 
+# Pracovní složka pro dočasné soubory
+WORKDIR = os.path.join(os.getcwd(), "workdir")
+os.makedirs(WORKDIR, exist_ok=True)
+
 @app.post("/flightprofile")
 def receive_points(req: FlightProfileRequest):
     if not flightprofile_lock.acquire(blocking=True, timeout=30):
@@ -74,27 +78,38 @@ def receive_points(req: FlightProfileRequest):
             time = round(p.time_min)
             line = f"{lat_deg}, {lat_min:.2f}, {lat_hemi}, {lon_deg}, {lon_min:.2f}, {lon_hemi}, {feet}, {time}"
             lines.append(line)
-        with open("A.DEG", "w") as f:
+        
+        a_deg_path = os.path.join(WORKDIR, "A.DEG")
+        default_inp_path = os.path.join(WORKDIR, "DEFAULT.INP")
+        a_sum_path = os.path.join(WORKDIR, "A.SUM")
+        a_dat_path = os.path.join(WORKDIR, "A.DAT")
+        
+        with open(a_deg_path, "w") as f:
             for l in lines:
                 f.write(l + "\n")
 
-        with open("DEFAULT.INP", "w") as f:
+        with open(default_inp_path, "w") as f:
             f.write(f"{date}\n")
             f.write(" 0\n")
             f.write(" 0\n")
             f.write(" 4\n")
-            f.write("A.DEG\n")
+            f.write("workdir/A.DEG\n")
             f.write("end of generated file\n")
 
-        result = subprocess.run(["./cari-7_linux_intel_exe"], capture_output=True, text=True)
+        result = subprocess.run(
+            ["./cari-7_linux_intel_exe"],
+            capture_output=True,
+            text=True,
+            stdin=open(default_inp_path, 'r')
+        )
         print("STDOUT:", result.stdout)
         if(result.returncode != 0):
             print("Error running the external program:", result.stderr)
             return JSONResponse(content={"status": "error", "error": result.stderr,"dose_value":0}, status_code=500)
         # Zpracování výstupu a vrácení dávky (příklad)
         dose_value = 0.0
-
-        with open("A.SUM", "r") as fsum:
+        
+        with open(a_sum_path, "r") as fsum:
             lines_sum = fsum.readlines()
             if lines_sum:
                 last_line = lines_sum[-1].strip()
