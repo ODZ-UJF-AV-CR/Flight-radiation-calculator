@@ -71,30 +71,13 @@ if not os.path.exists(cari_exe):
             zip_ref.extractall(DATA_DIR)
         print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
         
-        # Přejmenovat MV-DATES.L99 na SOLARMOD (soubor, ne složka!)
+        # MV-DATES.L99 zůstává jako soubor v /app/data/MV-DATES.L99
         mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
-        solarmod_file = os.path.join(DATA_DIR, "SOLARMOD")
         print(f"[INIT] MV-DATES.L99: {mv_file}, exists: {os.path.exists(mv_file)}")
         if os.path.exists(mv_file):
-            print(f"[INIT] Is MV-DATES.L99 a file? {os.path.isfile(mv_file)}")
-        print(f"[INIT] SOLARMOD target: {solarmod_file}, exists: {os.path.exists(solarmod_file)}")
-        if os.path.exists(solarmod_file):
-            print(f"[INIT] Is SOLARMOD a file? {os.path.isfile(solarmod_file)}, dir? {os.path.isdir(solarmod_file)}")
-        
-        if os.path.exists(mv_file) and os.path.isfile(mv_file):
-            # Odstranit existující SOLARMOD (může být soubor nebo omylem složka)
-            if os.path.exists(solarmod_file):
-                print(f"[INIT] SOLARMOD already exists, removing...")
-                if os.path.isdir(solarmod_file):
-                    print(f"[INIT]   Removing SOLARMOD directory")
-                    shutil.rmtree(solarmod_file)
-                else:
-                    print(f"[INIT]   Removing SOLARMOD file")
-                    os.remove(solarmod_file)
-            print(f"[INIT] Renaming {mv_file} -> {solarmod_file}")
-            os.rename(mv_file, solarmod_file)
+            print(f"[INIT] MV-DATES.L99 is a file: {os.path.isfile(mv_file)}")
         else:
-            print(f"[INIT] Warning: MV-DATES.L99 not found or is not a file")
+            print(f"[INIT] Warning: MV-DATES.L99 not found after extraction")
     
     # Nastavit spustitelnost CARI exe
     cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
