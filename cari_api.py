@@ -15,35 +15,20 @@ import time
 
 
 
-# Init /app/data and symlinks for dynamic files
-DATA_DIR = os.path.join(os.getcwd(), "data")
+# Datový adresář pro dynamické soubory
+APP_DIR = os.getcwd()
+DATA_DIR = os.path.join(APP_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
-DYNAMIC_FILES = [
-    "A.DEG",
-    "A.SUM",
-    "A.DAT",
-    "DEFAULT.INP",
-    "CARI-7.RPT",
-]
-
-for filename in DYNAMIC_FILES:
-    link_path = os.path.join(os.getcwd(), filename)
-    target_path = os.path.join(DATA_DIR, filename)
-    try:
-        if os.path.islink(link_path):
-            os.remove(link_path)
-        elif os.path.isfile(link_path):
-            # Skip if it's a real file (not our symlink)
-            continue
-    except Exception:
-        pass
-    try:
-        os.symlink(target_path, link_path)
-    except FileExistsError:
-        pass
-    except Exception as e:
-        print(f"Warning: Could not create symlink for {filename}: {e}")
+# Vytvořit symlinky pro CARI soubory potřebné v pracovním adresáři
+for static_file in ["CARI.INI", "SOLARMOD"]:
+    link_path = os.path.join(DATA_DIR, static_file)
+    target_path = os.path.join(APP_DIR, static_file)
+    if not os.path.exists(link_path) and os.path.exists(target_path):
+        try:
+            os.symlink(target_path, link_path)
+        except Exception as e:
+            print(f"Warning: Could not create symlink for {static_file}: {e}")
 
 app = FastAPI()
 
@@ -105,9 +90,9 @@ def receive_points(req: FlightProfileRequest):
             line = f"{lat_deg}, {lat_min:.2f}, {lat_hemi}, {lon_deg}, {lon_min:.2f}, {lon_hemi}, {feet}, {time}"
             lines.append(line)
         
-        a_deg_path = "A.DEG"
-        default_inp_path = "DEFAULT.INP"
-        a_sum_path = "A.SUM"
+        a_deg_path = os.path.join(DATA_DIR, "A.DEG")
+        default_inp_path = os.path.join(DATA_DIR, "DEFAULT.INP")
+        a_sum_path = os.path.join(DATA_DIR, "A.SUM")
         
         with open(a_deg_path, "w") as f:
             for l in lines:
@@ -121,11 +106,13 @@ def receive_points(req: FlightProfileRequest):
             f.write("A.DEG\n")
             f.write("end of generated file\n")
 
+        # Spustit CARI z /app (má přístup k CARI.INI, SOLARMOD) ale pracovní adresář v /app/data
         result = subprocess.run(
-            ["./cari-7_linux_intel_exe"],
+            [os.path.join(APP_DIR, "cari-7_linux_intel_exe")],
             capture_output=True,
             text=True,
-            stdin=open(default_inp_path, 'r')
+            stdin=open(default_inp_path, 'r'),
+            cwd=DATA_DIR
         )
         print("STDOUT:", result.stdout)
         if(result.returncode != 0):
