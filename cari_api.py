@@ -40,7 +40,7 @@ if not os.path.exists(cari_exe):
             zip_ref.extractall(DATA_DIR)
         print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
         
-        # Přesunout obsah CARI_7_DVD do DATA_DIR
+        # Přesunout obsah CARI_7_DVD do DATA_DIR (zachovat strukturu)
         cari_dvd_dir = os.path.join(DATA_DIR, "CARI_7_DVD")
         print(f"[INIT] CARI_7_DVD dir: {cari_dvd_dir}, exists: {os.path.exists(cari_dvd_dir)}")
         if os.path.exists(cari_dvd_dir):
@@ -62,7 +62,7 @@ if not os.path.exists(cari_exe):
             print(f"[INIT] Removing CARI_7_DVD dir")
             shutil.rmtree(cari_dvd_dir)
     
-    # Rozbalit MV-DATES.zip
+    # Rozbalit MV-DATES.zip (obsahuje MV-DATES.L99, musíme vytvoit SOLARMOD/)
     mv_zip = os.path.join(APP_DIR, "MV-DATES.zip")
     print(f"[INIT] MV-DATES zip: {mv_zip}, exists: {os.path.exists(mv_zip)}")
     if os.path.exists(mv_zip):
@@ -71,11 +71,21 @@ if not os.path.exists(cari_exe):
             zip_ref.extractall(DATA_DIR)
         print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
         
-        # MV-DATES.L99 zůstává jako soubor v /app/data/MV-DATES.L99
+        # Vytvořit SOLARMOD/ a přesunout MV-DATES.L99 tam
         mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
-        print(f"[INIT] MV-DATES.L99: {mv_file}, exists: {os.path.exists(mv_file)}")
-        if os.path.exists(mv_file):
-            print(f"[INIT] MV-DATES.L99 is a file: {os.path.isfile(mv_file)}")
+        solarmod_dir = os.path.join(DATA_DIR, "SOLARMOD")
+        solarmod_file = os.path.join(solarmod_dir, "MV-DATES.L99")
+        
+        print(f"[INIT] MV-DATES.L99 extracted to: {mv_file}, exists: {os.path.exists(mv_file)}")
+        if os.path.exists(mv_file) and os.path.isfile(mv_file):
+            print(f"[INIT] Creating SOLARMOD directory: {solarmod_dir}")
+            os.makedirs(solarmod_dir, exist_ok=True)
+            if os.path.exists(solarmod_file):
+                print(f"[INIT] Removing existing {solarmod_file}")
+                os.remove(solarmod_file)
+            print(f"[INIT] Moving {mv_file} -> {solarmod_file}")
+            shutil.move(mv_file, solarmod_file)
+            print(f"[INIT] SOLARMOD structure created. Contents: {os.listdir(solarmod_dir)}")
         else:
             print(f"[INIT] Warning: MV-DATES.L99 not found after extraction")
     
