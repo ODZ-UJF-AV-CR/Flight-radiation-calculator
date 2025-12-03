@@ -18,87 +18,89 @@ import time
 # Datový adresář pro CARI běh
 APP_DIR = os.getcwd()
 DATA_DIR = os.path.join(APP_DIR, "data")
-os.makedirs(DATA_DIR, exist_ok=True)
 
-# Rozbalit CARI archivy do /app/data pokud ještě nebyly
+# Vždy smazat a znovu rozbalit CARI archivy
 import zipfile
 import shutil
 
-# Vždy zkontrolovat a případně rozbalit CARI (i když soubory existují)
+print(f"[INIT] Cleaning /app/data...")
+if os.path.exists(DATA_DIR):
+    print(f"[INIT] Removing existing {DATA_DIR}")
+    shutil.rmtree(DATA_DIR)
+
+os.makedirs(DATA_DIR, exist_ok=True)
+print(f"[INIT] Created fresh {DATA_DIR}")
+
+# Vždy rozbalit CARI (při každém startu)
+print(f"[INIT] Extracting CARI-7 to {DATA_DIR}...")
+print(f"[INIT] APP_DIR: {APP_DIR}")
+
+# Rozbalit CARI_7exe.zip
+cari_zip = os.path.join(APP_DIR, "CARI_7exe.zip")
+print(f"[INIT] CARI zip: {cari_zip}, exists: {os.path.exists(cari_zip)}")
+if os.path.exists(cari_zip):
+    print(f"[INIT] Extracting {cari_zip}...")
+    with zipfile.ZipFile(cari_zip, 'r') as zip_ref:
+        zip_ref.extractall(DATA_DIR)
+    print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
+    
+    # Přesunout obsah CARI_7_DVD do DATA_DIR (zachovat strukturu)
+    cari_dvd_dir = os.path.join(DATA_DIR, "CARI_7_DVD")
+    print(f"[INIT] CARI_7_DVD dir: {cari_dvd_dir}, exists: {os.path.exists(cari_dvd_dir)}")
+    if os.path.exists(cari_dvd_dir):
+        print(f"[INIT] Moving files from CARI_7_DVD...")
+        for item in os.listdir(cari_dvd_dir):
+            src = os.path.join(cari_dvd_dir, item)
+            dst = os.path.join(DATA_DIR, item)
+            print(f"[INIT]   Moving {item}: {src} -> {dst}")
+            if os.path.isdir(src):
+                if os.path.exists(dst):
+                    print(f"[INIT]   Removing existing dir {dst}")
+                    shutil.rmtree(dst)
+                shutil.move(src, dst)
+            else:
+                if os.path.exists(dst):
+                    print(f"[INIT]   Removing existing file {dst}")
+                    os.remove(dst)
+                shutil.move(src, dst)
+        print(f"[INIT] Removing CARI_7_DVD dir")
+        shutil.rmtree(cari_dvd_dir)
+
+# Rozbalit MV-DATES.zip (obsahuje MV-DATES.L99, musíme vytvoit SOLARMOD/)
+mv_zip = os.path.join(APP_DIR, "MV-DATES.zip")
+print(f"[INIT] MV-DATES zip: {mv_zip}, exists: {os.path.exists(mv_zip)}")
+if os.path.exists(mv_zip):
+    print(f"[INIT] Extracting {mv_zip}...")
+    with zipfile.ZipFile(mv_zip, 'r') as zip_ref:
+        zip_ref.extractall(DATA_DIR)
+    print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
+    
+    # Vytvořit SOLARMOD/ a přesunout MV-DATES.L99 tam
+    mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
+    solarmod_dir = os.path.join(DATA_DIR, "SOLARMOD")
+    solarmod_file = os.path.join(solarmod_dir, "MV-DATES.L99")
+    
+    print(f"[INIT] MV-DATES.L99 extracted to: {mv_file}, exists: {os.path.exists(mv_file)}")
+    if os.path.exists(mv_file) and os.path.isfile(mv_file):
+        print(f"[INIT] Creating SOLARMOD directory: {solarmod_dir}")
+        os.makedirs(solarmod_dir, exist_ok=True)
+        if os.path.exists(solarmod_file):
+            print(f"[INIT] Removing existing {solarmod_file}")
+            os.remove(solarmod_file)
+        print(f"[INIT] Moving {mv_file} -> {solarmod_file}")
+        shutil.move(mv_file, solarmod_file)
+        print(f"[INIT] SOLARMOD structure created. Contents: {os.listdir(solarmod_dir)}")
+    else:
+        print(f"[INIT] Warning: MV-DATES.L99 not found after extraction")
+
+# Nastavit spustitelnost CARI exe
 cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
-if not os.path.exists(cari_exe):
-    print(f"[INIT] Extracting CARI-7 to {DATA_DIR}...")
-    print(f"[INIT] APP_DIR: {APP_DIR}")
-    print(f"[INIT] DATA_DIR contents before extraction: {os.listdir(DATA_DIR) if os.path.exists(DATA_DIR) else 'does not exist'}")
-    
-    # Rozbalit CARI_7exe.zip
-    cari_zip = os.path.join(APP_DIR, "CARI_7exe.zip")
-    print(f"[INIT] CARI zip: {cari_zip}, exists: {os.path.exists(cari_zip)}")
-    if os.path.exists(cari_zip):
-        print(f"[INIT] Extracting {cari_zip}...")
-        with zipfile.ZipFile(cari_zip, 'r') as zip_ref:
-            zip_ref.extractall(DATA_DIR)
-        print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
-        
-        # Přesunout obsah CARI_7_DVD do DATA_DIR (zachovat strukturu)
-        cari_dvd_dir = os.path.join(DATA_DIR, "CARI_7_DVD")
-        print(f"[INIT] CARI_7_DVD dir: {cari_dvd_dir}, exists: {os.path.exists(cari_dvd_dir)}")
-        if os.path.exists(cari_dvd_dir):
-            print(f"[INIT] Moving files from CARI_7_DVD...")
-            for item in os.listdir(cari_dvd_dir):
-                src = os.path.join(cari_dvd_dir, item)
-                dst = os.path.join(DATA_DIR, item)
-                print(f"[INIT]   Moving {item}: {src} -> {dst}")
-                if os.path.isdir(src):
-                    if os.path.exists(dst):
-                        print(f"[INIT]   Removing existing dir {dst}")
-                        shutil.rmtree(dst)
-                    shutil.move(src, dst)
-                else:
-                    if os.path.exists(dst):
-                        print(f"[INIT]   Removing existing file {dst}")
-                        os.remove(dst)
-                    shutil.move(src, dst)
-            print(f"[INIT] Removing CARI_7_DVD dir")
-            shutil.rmtree(cari_dvd_dir)
-    
-    # Rozbalit MV-DATES.zip (obsahuje MV-DATES.L99, musíme vytvoit SOLARMOD/)
-    mv_zip = os.path.join(APP_DIR, "MV-DATES.zip")
-    print(f"[INIT] MV-DATES zip: {mv_zip}, exists: {os.path.exists(mv_zip)}")
-    if os.path.exists(mv_zip):
-        print(f"[INIT] Extracting {mv_zip}...")
-        with zipfile.ZipFile(mv_zip, 'r') as zip_ref:
-            zip_ref.extractall(DATA_DIR)
-        print(f"[INIT] Extracted. DATA_DIR contents: {os.listdir(DATA_DIR)}")
-        
-        # Vytvořit SOLARMOD/ a přesunout MV-DATES.L99 tam
-        mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
-        solarmod_dir = os.path.join(DATA_DIR, "SOLARMOD")
-        solarmod_file = os.path.join(solarmod_dir, "MV-DATES.L99")
-        
-        print(f"[INIT] MV-DATES.L99 extracted to: {mv_file}, exists: {os.path.exists(mv_file)}")
-        if os.path.exists(mv_file) and os.path.isfile(mv_file):
-            print(f"[INIT] Creating SOLARMOD directory: {solarmod_dir}")
-            os.makedirs(solarmod_dir, exist_ok=True)
-            if os.path.exists(solarmod_file):
-                print(f"[INIT] Removing existing {solarmod_file}")
-                os.remove(solarmod_file)
-            print(f"[INIT] Moving {mv_file} -> {solarmod_file}")
-            shutil.move(mv_file, solarmod_file)
-            print(f"[INIT] SOLARMOD structure created. Contents: {os.listdir(solarmod_dir)}")
-        else:
-            print(f"[INIT] Warning: MV-DATES.L99 not found after extraction")
-    
-    # Nastavit spustitelnost CARI exe
-    cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
-    print(f"[INIT] CARI exe: {cari_exe}, exists: {os.path.exists(cari_exe)}")
-    if os.path.exists(cari_exe):
-        print(f"[INIT] Setting executable permissions")
-        os.chmod(cari_exe, 0o755)
-    
-    print(f"[INIT] CARI-7 extraction complete. Final DATA_DIR contents: {os.listdir(DATA_DIR)}")
-else:
-    print(f"[INIT] CARI already extracted (cari-7_linux_intel_exe exists)")
+print(f"[INIT] CARI exe: {cari_exe}, exists: {os.path.exists(cari_exe)}")
+if os.path.exists(cari_exe):
+    print(f"[INIT] Setting executable permissions")
+    os.chmod(cari_exe, 0o755)
+
+print(f"[INIT] CARI-7 extraction complete. Final DATA_DIR contents: {os.listdir(DATA_DIR)}")
 
 # Vždy zkopírovat konfigurační soubory z cari_config (při každém startu)
 print(f"[INIT] Copying config files from cari_config...")
