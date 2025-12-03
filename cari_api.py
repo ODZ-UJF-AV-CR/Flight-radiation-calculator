@@ -25,11 +25,17 @@ import shutil
 
 print(f"[INIT] Cleaning /app/data...")
 if os.path.exists(DATA_DIR):
-    print(f"[INIT] Removing existing {DATA_DIR}")
-    shutil.rmtree(DATA_DIR)
-
-os.makedirs(DATA_DIR, exist_ok=True)
-print(f"[INIT] Created fresh {DATA_DIR}")
+    print(f"[INIT] Removing contents of {DATA_DIR}")
+    for item in os.listdir(DATA_DIR):
+        item_path = os.path.join(DATA_DIR, item)
+        if os.path.isdir(item_path):
+            shutil.rmtree(item_path)
+        else:
+            os.remove(item_path)
+    print(f"[INIT] Cleaned {DATA_DIR}")
+else:
+    os.makedirs(DATA_DIR, exist_ok=True)
+    print(f"[INIT] Created {DATA_DIR}")
 
 # Vždy rozbalit CARI (při každém startu)
 print(f"[INIT] Extracting CARI-7 to {DATA_DIR}...")
