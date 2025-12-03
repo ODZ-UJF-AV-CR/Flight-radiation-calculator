@@ -34,8 +34,8 @@ RUN chmod +x cari-7_linux_intel_exe
 
 COPY cari_config/CARI.INI ./
 
-# Vytvoření writable složky pro dočasné soubory
-RUN mkdir -p /app/workdir && chmod 777 /app/workdir
+# Nastavení oprávnění pro zápis do /app
+RUN chmod 777 /app
 
 # Expose port
 EXPOSE 8000

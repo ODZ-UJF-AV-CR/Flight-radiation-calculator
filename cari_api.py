@@ -55,10 +55,6 @@ def decimal_to_deg_min(val, is_lat):
 
 flightprofile_lock = threading.Lock()
 
-# Pracovní složka pro dočasné soubory
-WORKDIR = os.path.join(os.getcwd(), "workdir")
-os.makedirs(WORKDIR, exist_ok=True)
-
 @app.post("/flightprofile")
 def receive_points(req: FlightProfileRequest):
     if not flightprofile_lock.acquire(blocking=True, timeout=30):
@@ -79,10 +75,9 @@ def receive_points(req: FlightProfileRequest):
             line = f"{lat_deg}, {lat_min:.2f}, {lat_hemi}, {lon_deg}, {lon_min:.2f}, {lon_hemi}, {feet}, {time}"
             lines.append(line)
         
-        a_deg_path = os.path.join(WORKDIR, "A.DEG")
-        default_inp_path = os.path.join(WORKDIR, "DEFAULT.INP")
-        a_sum_path = os.path.join(WORKDIR, "A.SUM")
-        a_dat_path = os.path.join(WORKDIR, "A.DAT")
+        a_deg_path = "A.DEG"
+        default_inp_path = "DEFAULT.INP"
+        a_sum_path = "A.SUM"
         
         with open(a_deg_path, "w") as f:
             for l in lines:
@@ -93,7 +88,7 @@ def receive_points(req: FlightProfileRequest):
             f.write(" 0\n")
             f.write(" 0\n")
             f.write(" 4\n")
-            f.write("workdir/A.DEG\n")
+            f.write("A.DEG\n")
             f.write("end of generated file\n")
 
         result = subprocess.run(
