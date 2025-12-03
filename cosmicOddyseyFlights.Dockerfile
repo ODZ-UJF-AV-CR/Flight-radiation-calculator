@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Dockerfile for Cosmic Oddysey (FastAPI + CesiumJS static frontend)
 FROM debian:bookworm
 
 # Install system dependencies
@@ -8,19 +7,26 @@ RUN apt-get update && \
     apt-get install -y python3 python3-pip python3-venv curl unzip && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
+# Install Python dependencies (do systemu – ok pro container)
 RUN pip3 install fastapi uvicorn[standard] pydantic --break-system-packages
 
-# Set workdir
+# Vytvořit ne-root uživatele (UID 10001, aby bylo jasné, že není root)
+RUN useradd -m -u 10001 appuser
+
+# Vytvořit a připravit workspace
+RUN mkdir -p /app && chown -R appuser:appuser /app
+
 WORKDIR /app
 
-# Copy backend and static files
-COPY cari_api.py ./
-COPY config.json ./
-COPY html ./html
-COPY CARI_7exe.zip ./
-COPY MV-DATES.zip ./
+# Přepnout na appusera – od teď vše běží jako ne-root
+USER appuser
 
+# Copy backend and static files
+COPY --chown=appuser:appuser cari_api.py config.json CARI_7exe.zip MV-DATES.zip ./
+COPY --chown=appuser:appuser html ./html
+COPY --chown=appuser:appuser cari_config/CARI.INI ./
+
+# Rozbalit CARI a data – už jako appuser (má práva v /app)
 RUN unzip CARI_7exe.zip && \
     rm CARI_7exe.zip && \
     mv CARI_7_DVD/* . && \
@@ -29,15 +35,14 @@ RUN unzip CARI_7exe.zip && \
 RUN unzip MV-DATES.zip && \
     rm MV-DATES.zip && \
     mv MV-DATES.L99 SOLARMOD
-    
+
+# Zajistit spustitelnost
 RUN chmod +x cari-7_linux_intel_exe
 
-COPY cari_config/CARI.INI ./
+# Vytvořit data adresář pro dynamické soubory (symlinky budou vytvořeny v Pythonu)
+RUN mkdir -p /app/data
 
-# Nastavení oprávnění pro zápis do /app
-RUN chmod 777 /app
-
-# Expose port
+# Port
 EXPOSE 8000
 
 # Run FastAPI server

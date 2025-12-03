@@ -15,6 +15,36 @@ import time
 
 
 
+# Init /app/data and symlinks for dynamic files
+DATA_DIR = os.path.join(os.getcwd(), "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+DYNAMIC_FILES = [
+    "A.DEG",
+    "A.SUM",
+    "A.DAT",
+    "DEFAULT.INP",
+    "CARI-7.RPT",
+]
+
+for filename in DYNAMIC_FILES:
+    link_path = os.path.join(os.getcwd(), filename)
+    target_path = os.path.join(DATA_DIR, filename)
+    try:
+        if os.path.islink(link_path):
+            os.remove(link_path)
+        elif os.path.isfile(link_path):
+            # Skip if it's a real file (not our symlink)
+            continue
+    except Exception:
+        pass
+    try:
+        os.symlink(target_path, link_path)
+    except FileExistsError:
+        pass
+    except Exception as e:
+        print(f"Warning: Could not create symlink for {filename}: {e}")
+
 app = FastAPI()
 
 # Povolit CORS pro všechny (nebo upravte dle potřeby)
