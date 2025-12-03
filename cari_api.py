@@ -111,13 +111,23 @@ def receive_points(req: FlightProfileRequest):
         flightprofile_lock.release()
     return {"status": "success", "dose_value": dose_value}
 
-# Načtení ion_key z config.json při startu
+# Načtení ion_key z config.json při startu nebo z environment variables
 ion_token = None
 password = None
-with open('config.json', 'r') as f:
-    config = json.load(f)
-    ion_token = config.get('ion_key', None)
-    password = config.get('password', None)
+
+# Nejdřív zkusit načíst z environment variables
+ion_token = os.environ.get('CESIUM_ION_KEY')
+password = os.environ.get('APP_PASSWORD')
+
+# Pokud nejsou v ENV, zkusit načíst z config.json
+if not ion_token or not password:
+    try:
+        with open('config.json', 'r') as f:
+            config = json.load(f)
+            ion_token = ion_token or config.get('ion_key', None)
+            password = password or config.get('password', None)
+    except FileNotFoundError:
+        print("Warning: config.json not found, using only environment variables")
 
 @app.get("/ion_token")
 def get_ion_token(request: Request):

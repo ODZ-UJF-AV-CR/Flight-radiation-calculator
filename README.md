@@ -11,16 +11,21 @@ Pro více informací navštivte https://cesium.com/platform/cesiumjs/
 Pro více informací navštivte https://www.faa.gov/data_research/research/med_humanfacs/aeromedical/radiobiology/cari7
 
 ## Spuštění projektu
-  - nastavte heslo a CesiumIon Key v souboru `config.json` (viz vzorový soubor `config.json_sample`)
-    - heslo je použito k zabezpeční vstupu na stránku 
+  - nastavte heslo a CesiumIon Key pomocí environment variables nebo v souboru `config.json`:
+    - Environment variables (doporučeno pro production): `APP_PASSWORD` a `CESIUM_ION_KEY`
+    - Nebo vytvořte `config.json` (viz vzorový soubor `config.json_sample`)
+    - heslo je použito k zabezpečení vstupu na stránku 
     - CesiumIon Key je API klíč který získáte po registraci na Cesium Ion. 
-  - sestavte docker kontejner: 
+  - sestavte docker kontejner:
 ```
    sudo docker build -t cosmic_oddysey_flights -f cosmicOddyseyFlights.Dockerfile .
 ```
-  - spuste kontejner 
+  - spuste kontejner (s environment variables):
 ```
-   sudo docker run -d -p 0.0.0.0:8000:8000 --restart=always --name cosmic_oddysey_flights cosmic_oddysey_flights
+   sudo docker run -d -p 0.0.0.0:8000:8000 \
+     -e APP_PASSWORD="vaše_heslo" \
+     -e CESIUM_ION_KEY="váš_ion_key" \
+     --restart=always --name cosmic_oddysey_flights cosmic_oddysey_flights
 ```
   - užívejte si v prohlížeči na stránce [http://localhost:8000](http://localhost:8000)
  
