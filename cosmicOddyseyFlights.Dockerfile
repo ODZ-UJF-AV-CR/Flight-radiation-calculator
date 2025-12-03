@@ -24,7 +24,7 @@ USER appuser
 # Copy backend and static files
 COPY --chown=appuser:appuser cari_api.py config.json ./
 COPY --chown=appuser:appuser html ./html
-COPY --chown=appuser:appuser cari_config/CARI.INI ./
+COPY --chown=appuser:appuser cari_config ./cari_config
 # Zkopírovat archivy - rozbalí se při startu do /app/data
 COPY --chown=appuser:appuser CARI_7exe.zip MV-DATES.zip ./
 
