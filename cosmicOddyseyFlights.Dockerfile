@@ -22,24 +22,13 @@ WORKDIR /app
 USER appuser
 
 # Copy backend and static files
-COPY --chown=appuser:appuser cari_api.py config.json CARI_7exe.zip MV-DATES.zip ./
+COPY --chown=appuser:appuser cari_api.py config.json ./
 COPY --chown=appuser:appuser html ./html
 COPY --chown=appuser:appuser cari_config/CARI.INI ./
+# Zkopírovat archivy - rozbalí se při startu do /app/data
+COPY --chown=appuser:appuser CARI_7exe.zip MV-DATES.zip ./
 
-# Rozbalit CARI a data – už jako appuser (má práva v /app)
-RUN unzip CARI_7exe.zip && \
-    rm CARI_7exe.zip && \
-    mv CARI_7_DVD/* . && \
-    rm -rf CARI_7_DVD
-
-RUN unzip MV-DATES.zip && \
-    rm MV-DATES.zip && \
-    mv MV-DATES.L99 SOLARMOD
-
-# Zajistit spustitelnost
-RUN chmod +x cari-7_linux_intel_exe
-
-# Vytvořit data adresář pro dynamické soubory (symlinky budou vytvořeny v Pythonu)
+# Vytvořit data adresář (bude namountován jako volume)
 RUN mkdir -p /app/data
 
 # Port

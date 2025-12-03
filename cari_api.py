@@ -15,20 +15,65 @@ import time
 
 
 
-# Datový adresář pro dynamické soubory
+# Datový adresář pro CARI běh
 APP_DIR = os.getcwd()
 DATA_DIR = os.path.join(APP_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
-# Vytvořit symlinky pro CARI soubory potřebné v pracovním adresáři
-for static_file in ["CARI.INI", "SOLARMOD"]:
-    link_path = os.path.join(DATA_DIR, static_file)
-    target_path = os.path.join(APP_DIR, static_file)
-    if not os.path.exists(link_path) and os.path.exists(target_path):
-        try:
-            os.symlink(target_path, link_path)
-        except Exception as e:
-            print(f"Warning: Could not create symlink for {static_file}: {e}")
+# Rozbalit CARI archivy do /app/data pokud ještě nebyly
+import zipfile
+import shutil
+
+cari_exe_marker = os.path.join(DATA_DIR, ".cari_extracted")
+if not os.path.exists(cari_exe_marker):
+    print("Extracting CARI-7 to /app/data...")
+    
+    # Rozbalit CARI_7exe.zip
+    cari_zip = os.path.join(APP_DIR, "CARI_7exe.zip")
+    if os.path.exists(cari_zip):
+        with zipfile.ZipFile(cari_zip, 'r') as zip_ref:
+            zip_ref.extractall(DATA_DIR)
+        # Přesunout obsah CARI_7_DVD do DATA_DIR
+        cari_dvd_dir = os.path.join(DATA_DIR, "CARI_7_DVD")
+        if os.path.exists(cari_dvd_dir):
+            for item in os.listdir(cari_dvd_dir):
+                src = os.path.join(cari_dvd_dir, item)
+                dst = os.path.join(DATA_DIR, item)
+                if os.path.isdir(src):
+                    if os.path.exists(dst):
+                        shutil.rmtree(dst)
+                    shutil.move(src, dst)
+                else:
+                    shutil.move(src, dst)
+            shutil.rmtree(cari_dvd_dir)
+    
+    # Rozbalit MV-DATES.zip
+    mv_zip = os.path.join(APP_DIR, "MV-DATES.zip")
+    if os.path.exists(mv_zip):
+        with zipfile.ZipFile(mv_zip, 'r') as zip_ref:
+            zip_ref.extractall(DATA_DIR)
+        # Přejmenovat MV-DATES.L99 na SOLARMOD
+        mv_file = os.path.join(DATA_DIR, "MV-DATES.L99")
+        solarmod_file = os.path.join(DATA_DIR, "SOLARMOD")
+        if os.path.exists(mv_file):
+            shutil.move(mv_file, solarmod_file)
+    
+    # Zkopírovat CARI.INI
+    cari_ini_src = os.path.join(APP_DIR, "CARI.INI")
+    cari_ini_dst = os.path.join(DATA_DIR, "CARI.INI")
+    if os.path.exists(cari_ini_src) and not os.path.exists(cari_ini_dst):
+        shutil.copy(cari_ini_src, cari_ini_dst)
+    
+    # Nastavit spustitelnost CARI exe
+    cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
+    if os.path.exists(cari_exe):
+        os.chmod(cari_exe, 0o755)
+    
+    # Označit jako rozbalené
+    with open(cari_exe_marker, 'w') as f:
+        f.write("extracted")
+    
+    print("CARI-7 extraction complete.")
 
 app = FastAPI()
 
@@ -106,9 +151,10 @@ def receive_points(req: FlightProfileRequest):
             f.write("A.DEG\n")
             f.write("end of generated file\n")
 
-        # Spustit CARI z /app (má přístup k CARI.INI, SOLARMOD) ale pracovní adresář v /app/data
+        # Spustit CARI z /app/data
+        cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
         result = subprocess.run(
-            [os.path.join(APP_DIR, "cari-7_linux_intel_exe")],
+            [cari_exe],
             capture_output=True,
             text=True,
             stdin=open(default_inp_path, 'r'),
