@@ -1,4 +1,4 @@
 {
-  "password": "PLACEHOLDER_USE_ENV_VARS",
-  "ion_key": "PLACEHOLDER_USE_ENV_VARS"
+  "password": "ENV:APP_PASSWORD",
+  "ion_key": "ENV:CESIUM_ION_KEY"
 }
