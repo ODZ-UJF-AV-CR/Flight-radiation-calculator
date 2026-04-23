@@ -8,10 +8,10 @@ import math
 import re
 import subprocess
 import os
-import threading
 import json
 import hashlib
 import time
+import tempfile
 
 
 
@@ -141,6 +141,13 @@ app.mount("/static", StaticFiles(directory="html", html=True), name="static")
 def root():
     return FileResponse("html/index.html")
 
+# Kiosk mód – bezobslužný přístup bez přihlášení
+@app.get("/kiosk")
+def kiosk():
+    response = FileResponse("html/index.html")
+    response.set_cookie(key="kiosk_mode", value="1", httponly=True)
+    return response
+
 class Point(BaseModel):
     lat: float
     lon: float
@@ -160,13 +167,19 @@ def decimal_to_deg_min(val, is_lat):
         hemi = 'E' if val >= 0 else 'W'
     return deg, minutes, hemi
 
-flightprofile_lock = threading.Lock()
+def prepare_work_dir():
+    """Vytvoří dočasný pracovní adresář se symlinky na sdílená CARI data."""
+    work_dir = tempfile.mkdtemp(prefix="cari_run_")
+    for item in os.listdir(DATA_DIR):
+        src = os.path.join(DATA_DIR, item)
+        dst = os.path.join(work_dir, item)
+        os.symlink(src, dst)
+    return work_dir
 
 @app.post("/flightprofile")
 def receive_points(req: FlightProfileRequest):
-    if not flightprofile_lock.acquire(blocking=True, timeout=30):
-            return JSONResponse(content={"status": "error", "error": "Výpočet již probíhá, zkuste to prosím za chvíli.", "dose_value": 0}, status_code=429)
-    try:        
+    work_dir = None
+    try:
         # Datum lze použít např. pro logování nebo další zpracování
         date = req.date
         points = req.points
@@ -181,11 +194,19 @@ def receive_points(req: FlightProfileRequest):
             time = round(p.time_min)
             line = f"{lat_deg}, {lat_min:.2f}, {lat_hemi}, {lon_deg}, {lon_min:.2f}, {lon_hemi}, {feet}, {time}"
             lines.append(line)
-        
-        a_deg_path = os.path.join(DATA_DIR, "A.DEG")
-        default_inp_path = os.path.join(DATA_DIR, "DEFAULT.INP")
-        a_sum_path = os.path.join(DATA_DIR, "A.SUM")
-        
+
+        # Připravit izolovaný pracovní adresář pro tento požadavek
+        work_dir = prepare_work_dir()
+
+        a_deg_path = os.path.join(work_dir, "A.DEG")
+        default_inp_path = os.path.join(work_dir, "DEFAULT.INP")
+        a_sum_path = os.path.join(work_dir, "A.SUM")
+
+        # Odstranit symlinky na soubory které budeme přepisovat
+        for path in [a_deg_path, default_inp_path]:
+            if os.path.islink(path):
+                os.unlink(path)
+
         with open(a_deg_path, "w") as f:
             for l in lines:
                 f.write(l + "\n")
@@ -198,37 +219,38 @@ def receive_points(req: FlightProfileRequest):
             f.write("A.DEG\n")
             f.write("end of generated file\n")
 
-        # Spustit CARI z /app/data
+        # Spustit CARI z dočasného pracovního adresáře
         cari_exe = os.path.join(DATA_DIR, "cari-7_linux_intel_exe")
         result = subprocess.run(
             [cari_exe],
             capture_output=True,
             text=True,
             stdin=open(default_inp_path, 'r'),
-            cwd=DATA_DIR
+            cwd=work_dir
         )
         print("STDOUT:", result.stdout)
         if(result.returncode != 0):
             print("Error running the external program:", result.stderr)
             return JSONResponse(content={"status": "error", "error": result.stderr,"dose_value":0}, status_code=500)
-        # Zpracování výstupu a vrácení dávky (příklad)
+        # Zpracování výstupu a vrácení dávky
         dose_value = 0.0
-        
+
         with open(a_sum_path, "r") as fsum:
             lines_sum = fsum.readlines()
             if lines_sum:
                 last_line = lines_sum[-1].strip()
-                # Najít první číslo ve formátu float (vědecký zápis)            
+                # Najít první číslo ve formátu float (vědecký zápis)
                 match = re.search(r"([\d\.E\-\+]+)", last_line)
                 dose_value = float(match.group(1)) if match else None
             else:
                 dose_value = None
-                
+
     except Exception as e:
         print("Error:", str(e))
         return JSONResponse(content={"status": "error", "error": str(e),"dose_value":0}, status_code=500)
     finally:
-        flightprofile_lock.release()
+        if work_dir and os.path.exists(work_dir):
+            shutil.rmtree(work_dir)
     return {"status": "success", "dose_value": dose_value}
 
 # Načtení ion_key z config.json při startu nebo z environment variables
@@ -281,6 +303,9 @@ def login(request: Request, data: dict = Body(...)):
 
 @app.get("/api/is_authenticated")
 def is_authenticated(request: Request):
+    # Kiosk mód – vždy autorizován
+    if request.cookies.get("kiosk_mode") == "1":
+        return True
     session = request.cookies.get("flights_session")
     expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
     print(f"Session: {session}, Expected: {expected}")

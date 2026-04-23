@@ -22,19 +22,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelector('#app').innerHTML = `
     <div id="cesiumContainer"></div>
     <div id="sidePanel">
-      <h2 style="margin:0 0 1em 0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Odyssey - Flights</h2>
-      <div id="routePointsList"></div>
-      <div style="margin: 1em 0;">
-        <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label><br>
+      <h2 class="panel-title">Cosmic Odyssey</h2>
+      <div class="panel-section">
+        <label>Trasa</label>
+        <div id="routePointsList" style="margin-top:0.6em;"></div>
+      </div>
+      <div class="panel-section">
+        <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label>
         <input type="range" id="flightLevel" min="1000" max="16000" step="500" value="10000">
       </div>
-      <div id="flightDateRow" style="margin: 1em 0; display: flex; align-items: center; gap: 0.7em; cursor: pointer;">
-        <label for="flightDate" style="margin:0; cursor: pointer;">Datum letu:</label>
-        <input type="date" id="flightDate" min="2000-01-01" max="2025-02-01" value="2025-01-01" style="cursor: pointer;">
+      <div class="panel-section">
+        <div id="flightDateRow">
+          <label for="flightDate" style="margin:0; cursor:pointer;">Datum letu</label>
+          <input type="date" id="flightDate" min="2000-01-01" max="2025-02-01" value="2025-01-01">
+        </div>
       </div>
-      <button id="resetView">Restartovat Pohled</button>
-      <div id="doseResult" style="margin-top: 2em; font-weight: bold, color: #ffe066;"></div>
-      <pre id="flightProfileDebug" style="margin-top:1em; max-height:200px; overflow:auto; background:#222; color:#ffe066; font-size:0.9em; padding:0.5em; border-radius:4px;"></pre>
+      <div id="doseResult"></div>
+      <button id="resetView">Restartovat pohled</button>
+      <pre id="flightProfileDebug" style="display:none;"></pre>
     </div>
   `;
   const resp = await fetch('/ion_token');
@@ -185,8 +190,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // --- Panel: seznam bodů trasy ---
   const sidePanel = document.getElementById('sidePanel');
-  // Zvětšení pravého panelu na 480px
-  sidePanel.style.width = '480px';
   const routeListDiv = document.createElement('div');
   routeListDiv.id = 'routePointsList';
   routeListDiv.style.margin = '1em 0';
@@ -362,8 +365,84 @@ async function onPointsChanged() {
 }
 
   // --- updatePolyline používá pouze currentFlightProfile ---
+  let arrowEntities = [];
+  const arrowCanvas = createArrowCanvas(64, 'rgba(240, 192, 64, 0.85)');
+
+  function removeArrows() {
+    for (const e of arrowEntities) viewer.entities.remove(e);
+    arrowEntities = [];
+  }
+
+  // Interpolace bodu na segmentu polyline podle uražené vzdálenosti
+  function interpolateAlongPositions(positions, fraction) {
+    // Spočítat celkovou délku
+    let lengths = [];
+    let totalLen = 0;
+    for (let i = 1; i < positions.length; i++) {
+      const d = Cartesian3.distance(positions[i - 1], positions[i]);
+      lengths.push(d);
+      totalLen += d;
+    }
+    let targetDist = fraction * totalLen;
+    let accumulated = 0;
+    for (let i = 0; i < lengths.length; i++) {
+      if (accumulated + lengths[i] >= targetDist) {
+        const segFrac = (targetDist - accumulated) / lengths[i];
+        return Cartesian3.lerp(positions[i], positions[i + 1], segFrac, new Cartesian3());
+      }
+      accumulated += lengths[i];
+    }
+    return positions[positions.length - 1];
+  }
+
+  function addDirectionArrows(positions) {
+    removeArrows();
+    if (positions.length < 2) return;
+    // Celková délka trasy
+    let totalLen = 0;
+    for (let i = 1; i < positions.length; i++) {
+      totalLen += Cartesian3.distance(positions[i - 1], positions[i]);
+    }
+    // Šipky přibližně každých 300 km, minimálně 2
+    const arrowSpacing = 300000; // metrů
+    let numArrows = Math.max(2, Math.floor(totalLen / arrowSpacing));
+    if (numArrows > 30) numArrows = 30; // limit
+    for (let a = 1; a <= numArrows; a++) {
+      const frac = a / (numArrows + 1);
+      const pos = interpolateAlongPositions(positions, frac);
+      // Směr: malý posun dopředu pro heading
+      const fracNext = Math.min(frac + 0.005, 1.0);
+      const posNext = interpolateAlongPositions(positions, fracNext);
+      // Heading z cartesian
+      const carto = Cartographic.fromCartesian(pos);
+      const cartoNext = Cartographic.fromCartesian(posNext);
+      const dLon = cartoNext.longitude - carto.longitude;
+      const lat1 = carto.latitude;
+      const lat2 = cartoNext.latitude;
+      const y = Math.sin(dLon) * Math.cos(lat2);
+      const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+      const heading = Math.atan2(y, x); // radiány, 0 = sever
+      const entity = viewer.entities.add({
+        position: pos,
+        billboard: {
+          image: arrowCanvas,
+          width: 22,
+          height: 22,
+          rotation: -heading, // Cesium billboard rotation je proti směru hodinových ručiček
+          alignedAxis: Cartesian3.ZERO,
+          verticalOrigin: VerticalOrigin.CENTER,
+          horizontalOrigin: HorizontalOrigin.CENTER,
+          scaleByDistance: new NearFarScalar(5e5, 1.2, 8e6, 0.5),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+      arrowEntities.push(entity);
+    }
+  }
+
   function updatePolyline() {
     if (polylineEntity) viewer.entities.remove(polylineEntity);
+    removeArrows();
     if (!currentFlightProfile || currentFlightProfile.length < 2) return;
     let positions = [];
     for (let i = 0; i < currentFlightProfile.length; i++) {
@@ -377,10 +456,11 @@ async function onPointsChanged() {
       polyline: {
         positions,
         width: 4,
-        material: Color.YELLOW,
+        material: Color.YELLOW.withAlpha(0.7),
         clampToGround: false
       }
     });
+    addDirectionArrows(positions);
   }
 
   let polylineEntity = null;
@@ -612,6 +692,32 @@ const ScreenSpaceEventHandler = window.Cesium.ScreenSpaceEventHandler;
 const ScreenSpaceEventType = window.Cesium.ScreenSpaceEventType;
 const HeadingPitchRange = window.Cesium.HeadingPitchRange;
 const Cartesian2 = window.Cesium.Cartesian2;
+const PolylineArrowMaterialProperty = window.Cesium.PolylineArrowMaterialProperty;
+const NearFarScalar = window.Cesium.NearFarScalar;
+const VerticalOrigin = window.Cesium.VerticalOrigin;
+const HorizontalOrigin = window.Cesium.HorizontalOrigin;
+
+// --- Generování šipkového obrázku pro billboard ---
+function createArrowCanvas(size, color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.38;
+  // Šipka směřující nahoru (heading 0 = sever)
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.moveTo(0, -r);           // špička
+  ctx.lineTo(r * 0.55, r * 0.5);
+  ctx.lineTo(0, r * 0.15);
+  ctx.lineTo(-r * 0.55, r * 0.5);
+  ctx.closePath();
+  ctx.fillStyle = color || 'rgba(240, 192, 64, 0.85)';
+  ctx.fill();
+  return canvas;
+}
 
 // --- Kontrola přihlášení a zobrazení login formuláře ---
 async function checkAuthAndShowApp() {
@@ -627,14 +733,20 @@ async function checkAuthAndShowApp() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  // V kiosk módu přeskočit login
+  const isKiosk = window.location.pathname === '/kiosk';
+  if (isKiosk) {
+    document.getElementById('app').style.display = '';
+    return;
+  }
   // Přidat login panel do DOMu
   const loginHtml = `
-    <div id="loginPanel" style="display:none; max-width:400px; margin:2em auto; padding:2em; background:#222; border-radius:8px; box-shadow:0 2px 8px #0008;">
-      <h2 style="color:#ffe066;">Přihlášení</h2>
+    <div id="loginPanel" style="display:none;">
+      <h2>Přihlášení</h2>
       <form id="loginForm">
-        <input type="password" id="loginPassword" placeholder="Zadejte heslo" style="width:100%;padding:0.5em;margin-bottom:1em;" autocomplete="current-password">
-        <button type="submit" style="width:100%;padding:0.7em;">Přihlásit</button>
-        <div id="loginError" style="color:#ff6666;margin-top:1em;"></div>
+        <input type="password" id="loginPassword" placeholder="Zadejte heslo" autocomplete="current-password">
+        <button type="submit">Přihlásit</button>
+        <div id="loginError"></div>
       </form>
     </div>
   `;

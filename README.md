@@ -20,6 +20,28 @@ Pro více informací navštivte https://www.faa.gov/data_research/research/med_h
     - heslo je použito k zabezpečení vstupu na stránku 
     - CesiumIon Key je API klíč který získáte po registraci na Cesium Ion
 
+### Spuštění na PC pomocí Docker Compose (nejjednodušší)
+
+1. Zkopírujte vzorový `.env` soubor a vyplňte své hodnoty:
+```bash
+cp example.env .env
+# upravte .env a nastavte APP_PASSWORD a CESIUM_ION_KEY
+```
+
+2. Sestavte a spusťte kontejner:
+```bash
+docker compose up -d --build
+```
+
+3. Přistupte k aplikaci na [http://localhost:8000](http://localhost:8000)
+
+4. Zastavení kontejneru:
+```bash
+docker compose down
+```
+
+**Poznámka:** Soubor `.env` je v `.gitignore`, tj. se necommitne. Vzor najdete v `example.env`.
+
 ### Spuštění s Podmanem (doporučeno)
 
 1. Sestavte image:

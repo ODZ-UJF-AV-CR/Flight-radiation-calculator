@@ -1,0 +1,15 @@
+services:
+  cosmic-odyssey:
+    build:
+      context: .
+      dockerfile: cosmicOddyseyFlights.Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - app-data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped
+
+volumes:
+  app-data:
