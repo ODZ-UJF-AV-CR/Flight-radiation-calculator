@@ -1,5 +1,17 @@
 import { estimateDoseDetailed } from './doseModel.js';
 
+// --- Konstanty pro převod mezi stopami/metry a výškou globe.gl ---
+// globe.gl používá jako jednotku výšky zlomek poloměru Země
+const FT_TO_M = 0.3048;
+const EARTH_RADIUS_M = 6371000;
+// Letové výšky jsou ve skutečném měřítku na globu minimální,
+// proto je pro vizualizaci zvětšíme, aby byla trasa vidět
+const ALT_VISUAL_SCALE = 40;
+
+function ftToGlobeAlt(ft) {
+  return (ft * FT_TO_M) / EARTH_RADIUS_M * ALT_VISUAL_SCALE;
+}
+
 // --- Skupiny letišť podle regionu dynamicky z CSV ---
 function groupAirportsByRegion(airports) {
     const groups = {};
@@ -18,9 +30,8 @@ function groupAirportsByRegion(airports) {
   }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  window.CESIUM_BASE_URL = '/static/Cesium/';
   document.querySelector('#app').innerHTML = `
-    <div id="cesiumContainer"></div>
+    <div id="globeContainer"></div>
     <div id="sidePanel">
       <h2 class="panel-title">Cosmic Odyssey</h2>
       <div class="panel-section">
@@ -56,28 +67,69 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
     </div>
   `;
-  const resp = await fetch('/ion_token');
-  if (!resp.ok) throw new Error('Nelze získat Cesium ion token');
-  const data = await resp.json();
-  const apiKey = data.ion_token;
 
-  Cesium.Ion.defaultAccessToken = apiKey;
+  // --- Inicializace globe.gl ---
+  const globeContainer = document.getElementById('globeContainer');
+  const globe = Globe()(globeContainer)
+    .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
+    .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+    .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+    .atmosphereColor('#6cb7ff')
+    .atmosphereAltitude(0.18)
+    .showGraticules(false)
+    .width(globeContainer.clientWidth)
+    .height(globeContainer.clientHeight);
 
-  const viewer = new Viewer('cesiumContainer', {
-    animation: false,
-    timeline: false,
-    baseLayerPicker: false,
-    fullscreenButton: false,
-    geocoder: false,
-    homeButton: false,
-    infoBox: false,
-    sceneModePicker: false,
-    selectionIndicator: false,
-    navigationHelpButton: true,
-    navigationInstructionsInitiallyVisible: true,
-    vrButton: false,
-    projectionPicker: false
+  // Vrstva bodů trasy (letiště / vlastní body)
+  globe
+    .pointsData([])
+    .pointLat('lat')
+    .pointLng('lon')
+    .pointColor('color')
+    .pointAltitude(0.005)
+    .pointRadius(0.35)
+    .pointResolution(8)
+    .pointsMerge(false);
+
+  // Vrstva popisků bodů trasy
+  globe
+    .labelsData([])
+    .labelLat('lat')
+    .labelLng('lon')
+    .labelText('label')
+    .labelSize(0.55)
+    .labelDotRadius(0)
+    .labelColor(() => 'rgba(255, 255, 255, 0.92)')
+    .labelAltitude(0.012)
+    .labelResolution(2);
+
+  // Vrstva spojnice (letový profil se stoupáním a klesáním)
+  globe
+    .pathsData([])
+    .pathPoints('coords')
+    .pathPointLat(p => p[0])
+    .pathPointLng(p => p[1])
+    .pathPointAlt(p => p[2])
+    .pathColor(() => ['rgba(240, 192, 64, 0.2)', 'rgba(240, 192, 64, 0.95)'])
+    .pathStroke(2.5)
+    .pathTransitionDuration(600)
+    // Animované čárky dávají vizuální indikaci směru letu
+    .pathDashLength(0.25)
+    .pathDashGap(0.12)
+    .pathDashAnimateTime(6000);
+
+  // Přizpůsobení velikosti okna
+  window.addEventListener('resize', () => {
+    globe.width(globeContainer.clientWidth);
+    globe.height(globeContainer.clientHeight);
   });
+
+  // Jemné doladění ovládání kamery
+  const controls = globe.controls();
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.1;
+  controls.rotateSpeed = 0.5;
+  controls.zoomSpeed = 0.8;
 
   const airports = await fetchAirports();
   const airportGroups = groupAirportsByRegion(airports);
@@ -101,6 +153,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // --- Nový stav: seznam bodů trasy (minimálně 2) ---
   let routePoints = [0, 1]; // výchozí: první dvě letiště
+  // Vlastní (ručně vybrané) body, indexované podle pozice v routePoints
+  // Mapa: index pozice -> { lat, lon }
+  const customPoints = {};
 
   function renderRoutePointsList() {
     const listDiv = document.getElementById('routePointsList');
@@ -133,10 +188,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       select.value = routePoints[i];
       select.onchange = (e) => {
-        // Pokud byl na této pozici vlastní bod (marker), odstraň ho z mapy
-        if (routePoints[i] < 0 && window['marker'+i]) {
-          viewer.entities.remove(window['marker'+i]);
-          delete window['marker'+i];
+        // Pokud byl na této pozici vlastní bod, odstraň ho
+        if (routePoints[i] < 0 && customPoints[i]) {
+          delete customPoints[i];
         }
         routePoints[i] = parseInt(e.target.value, 10);
         handlePointsChanged();
@@ -146,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       select.addEventListener('focus', () => {
         scheduleCalculation(30000)
       });
-      
+
       pointBox.appendChild(select);
 
       // Vlaječka (vlastní bod) za každým dropdownem
@@ -156,12 +210,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       flagBtn.innerText = '🏳️';
       flagBtn.onclick = () => {
         enablePickPoint(({lat, lon}) => {
-          if (window['marker'+i]) viewer.entities.remove(window['marker'+i]);
-          window['marker'+i] = viewer.entities.add({
-            position: Cartesian3.fromDegrees(lon, lat, 0),
-            point: { pixelSize: 12, color: Color.YELLOW },
-            label: { text: `Vlastní bod`, font: '16px sans-serif', pixelOffset: new Cartesian2(0, -20) }
-          });
+          customPoints[i] = { lat, lon };
           routePoints[i] = -1000 - i; // Speciální index pro vlastní bod
           handlePointsChanged();
           renderRoutePointsList();
@@ -177,6 +226,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         removeBtn.innerText = '✕';
         removeBtn.onclick = () => {
           routePoints.splice(i, 1);
+          // Přeindexovat customPoints po odebrání
+          reindexCustomPointsAfterRemove(i);
           handlePointsChanged();
           renderRoutePointsList();
         };
@@ -194,6 +245,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         addBtn.onclick = () => {
           // Nový bod bude kopie předchozího (nebo první letiště)
           routePoints.splice(i + 1, 0, routePoints[i]);
+          // Přeindexovat customPoints po vložení
+          reindexCustomPointsAfterInsert(i + 1);
           handlePointsChanged();
           renderRoutePointsList();
         };
@@ -202,6 +255,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     listDiv.appendChild(row);
     renderRouteMarkers();
+  }
+
+  // Pomocné funkce pro udržení konzistence customPoints při změně seznamu
+  function reindexCustomPointsAfterInsert(insertedAt) {
+    const newMap = {};
+    for (const k of Object.keys(customPoints)) {
+      const idx = parseInt(k, 10);
+      newMap[idx >= insertedAt ? idx + 1 : idx] = customPoints[k];
+    }
+    for (const k of Object.keys(customPoints)) delete customPoints[k];
+    Object.assign(customPoints, newMap);
+  }
+  function reindexCustomPointsAfterRemove(removedAt) {
+    const newMap = {};
+    for (const k of Object.keys(customPoints)) {
+      const idx = parseInt(k, 10);
+      if (idx === removedAt) continue;
+      newMap[idx > removedAt ? idx - 1 : idx] = customPoints[k];
+    }
+    for (const k of Object.keys(customPoints)) delete customPoints[k];
+    Object.assign(customPoints, newMap);
   }
 
   // --- Panel: seznam bodů trasy ---
@@ -277,15 +351,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const idx = routePoints[i];
     if (idx >= 0) {
       return airports[idx];
-    } else if (window['marker'+i]) {
-      const pos = window['marker'+i].position.getValue(viewer.clock.currentTime);
-      if (pos) {
-        const carto = Cartographic.fromCartesian(pos);
-        return {
-          lat: CesiumMath.toDegrees(carto.latitude),
-          lon: CesiumMath.toDegrees(carto.longitude)
-        };
-      }
+    } else if (customPoints[i]) {
+      return { lat: customPoints[i].lat, lon: customPoints[i].lon };
     }
     return undefined;
   }
@@ -332,13 +399,8 @@ function pickRandomAirports() {
 }
 
 function resetRouteToRandomAirports() {
-  // Odstranit všechny vlastní body z mapy
-  for (let i = 0; i < routePoints.length; i++) {
-    if (routePoints[i] < 0 && window['marker'+i]) {
-      viewer.entities.remove(window['marker'+i]);
-      delete window['marker'+i];
-    }
-  }
+  // Odstranit všechny vlastní body
+  for (const k of Object.keys(customPoints)) delete customPoints[k];
   routePoints = pickRandomAirports();
   renderRoutePointsList();
   handlePointsChanged();
@@ -349,7 +411,7 @@ function resetInactivityTimeout() {
   if (lastCalculationTimeout) clearTimeout(lastCalculationTimeout);
   lastCalculationTimeout = setTimeout(() => {
     resetRouteToRandomAirports();
-  }, 2*60* 1000); // 5 minut
+  }, 2*60* 1000); // 2 minuty
 }
 
 // --- Hlavní handler změny bodů ---
@@ -380,106 +442,25 @@ async function onPointsChanged() {
   resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
 }
 
-  // --- updatePolyline používá pouze currentFlightProfile ---
-  let arrowEntities = [];
-  const arrowCanvas = createArrowCanvas(64, 'rgba(240, 192, 64, 0.85)');
-
-  function removeArrows() {
-    for (const e of arrowEntities) viewer.entities.remove(e);
-    arrowEntities = [];
-  }
-
-  // Interpolace bodu na segmentu polyline podle uražené vzdálenosti
-  function interpolateAlongPositions(positions, fraction) {
-    // Spočítat celkovou délku
-    let lengths = [];
-    let totalLen = 0;
-    for (let i = 1; i < positions.length; i++) {
-      const d = Cartesian3.distance(positions[i - 1], positions[i]);
-      lengths.push(d);
-      totalLen += d;
-    }
-    let targetDist = fraction * totalLen;
-    let accumulated = 0;
-    for (let i = 0; i < lengths.length; i++) {
-      if (accumulated + lengths[i] >= targetDist) {
-        const segFrac = (targetDist - accumulated) / lengths[i];
-        return Cartesian3.lerp(positions[i], positions[i + 1], segFrac, new Cartesian3());
-      }
-      accumulated += lengths[i];
-    }
-    return positions[positions.length - 1];
-  }
-
-  function addDirectionArrows(positions) {
-    removeArrows();
-    if (positions.length < 2) return;
-    // Celková délka trasy
-    let totalLen = 0;
-    for (let i = 1; i < positions.length; i++) {
-      totalLen += Cartesian3.distance(positions[i - 1], positions[i]);
-    }
-    // Šipky přibližně každých 300 km, minimálně 2
-    const arrowSpacing = 300000; // metrů
-    let numArrows = Math.max(2, Math.floor(totalLen / arrowSpacing));
-    if (numArrows > 30) numArrows = 30; // limit
-    for (let a = 1; a <= numArrows; a++) {
-      const frac = a / (numArrows + 1);
-      const pos = interpolateAlongPositions(positions, frac);
-      // Směr: malý posun dopředu pro heading
-      const fracNext = Math.min(frac + 0.005, 1.0);
-      const posNext = interpolateAlongPositions(positions, fracNext);
-      // Heading z cartesian
-      const carto = Cartographic.fromCartesian(pos);
-      const cartoNext = Cartographic.fromCartesian(posNext);
-      const dLon = cartoNext.longitude - carto.longitude;
-      const lat1 = carto.latitude;
-      const lat2 = cartoNext.latitude;
-      const y = Math.sin(dLon) * Math.cos(lat2);
-      const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-      const heading = Math.atan2(y, x); // radiány, 0 = sever
-      const entity = viewer.entities.add({
-        position: pos,
-        billboard: {
-          image: arrowCanvas,
-          width: 22,
-          height: 22,
-          rotation: -heading, // Cesium billboard rotation je proti směru hodinových ručiček
-          alignedAxis: Cartesian3.ZERO,
-          verticalOrigin: VerticalOrigin.CENTER,
-          horizontalOrigin: HorizontalOrigin.CENTER,
-          scaleByDistance: new NearFarScalar(5e5, 1.2, 8e6, 0.5),
-          disableDepthTestDistance: Number.POSITIVE_INFINITY
-        }
-      });
-      arrowEntities.push(entity);
-    }
-  }
-
+  // --- Aktualizace vrstvy letové trasy v globe.gl ---
   function updatePolyline() {
-    if (polylineEntity) viewer.entities.remove(polylineEntity);
-    removeArrows();
-    if (!currentFlightProfile || currentFlightProfile.length < 2) return;
-    let positions = [];
-    for (let i = 0; i < currentFlightProfile.length; i++) {
-      const p = currentFlightProfile[i];
+    if (!currentFlightProfile || currentFlightProfile.length < 2) {
+      globe.pathsData([]);
+      return;
+    }
+    const coords = [];
+    for (const p of currentFlightProfile) {
       if (typeof p.lat === 'number' && typeof p.lon === 'number' && !isNaN(p.lat) && !isNaN(p.lon)) {
-        positions.push(Cartesian3.fromDegrees(p.lon, p.lat, p.alt_ft / 3.28084));
+        coords.push([p.lat, p.lon, ftToGlobeAlt(p.alt_ft)]);
       }
     }
-    if (positions.length < 2) return;
-    polylineEntity = viewer.entities.add({
-      polyline: {
-        positions,
-        width: 4,
-        material: Color.YELLOW.withAlpha(0.7),
-        clampToGround: false
-      }
-    });
-    addDirectionArrows(positions);
+    if (coords.length < 2) {
+      globe.pathsData([]);
+      return;
+    }
+    globe.pathsData([{ coords }]);
   }
 
-  let polylineEntity = null;
   let flightLevel = 10000;
   const flightLevelInput = document.getElementById('flightLevel');
   const flightLevelValue = document.getElementById('flightLevelValue');
@@ -650,12 +631,11 @@ async function onPointsChanged() {
   // Výchozí pozice pro zobrazení celé zeměkoule
   const globeLon = 14.26; // Praha, ale není podstatné, při velké výšce je vidět celá Země
   const globeLat = 50.100833;
-  const globeHeight = 20000000; // větší výška pro celý glóbus
 
   function resetView() {
-    // Pokud existuje polylineEntity (trasa), plynule na ni přeletět
-    if (polylineEntity) {
-      flyToPolyline();
+    // Pokud existuje vykreslená trasa, plynule na ni přeletět
+    if (currentFlightProfile && currentFlightProfile.length >= 2) {
+      flyToRoute();
       return;
     }
     // Dynamicky posunout střed kamery podle šířky pravého panelu
@@ -665,21 +645,46 @@ async function onPointsChanged() {
     // Poměr panelu vůči oknu (0..1)
     const panelFrac = Math.min(panelWidth / winWidth, 0.5); // max 50% ochrana
     // Výchozí střed (Praha)
-    let centerLon = 14.26;
-    let centerLat = 50.100833;
-    const globeHeight = 20000000;
-    // Při velké výšce je 360° ~ šířka okna, takže posun v deg = 180° * panelFrac
-    // (při 50% panelu posuneme o 90°)
+    let centerLon = globeLon;
+    let centerLat = globeLat;
+    // Při pohledu z velké výšky posuneme střed doleva úměrně šířce panelu
     centerLon -= 180 * panelFrac;
-    viewer.camera.flyTo({
-      destination: Cartesian3.fromDegrees(centerLon, centerLat, globeHeight),
-      orientation: {
-        heading: 0.0,
-        pitch: -1.5,
-        roll: 0.0
-      },
-      duration: 2.5
-    });
+    globe.pointOfView({ lat: centerLat, lng: centerLon, altitude: 2.5 }, 2500);
+  }
+
+  // Plynulý přelet na vykreslenou trasu
+  function flyToRoute() {
+    if (!currentFlightProfile || currentFlightProfile.length < 2) return;
+    // Bounding box trasy (zvládne i přechod přes antimeridián)
+    let minLat = Infinity, maxLat = -Infinity;
+    const lons = [];
+    for (const p of currentFlightProfile) {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      lons.push(p.lon);
+    }
+    // Výpočet těžiště lon jako průměr vektorů na jednotkové kružnici
+    let sx = 0, sy = 0;
+    for (const lon of lons) {
+      const r = lon * Math.PI / 180;
+      sx += Math.cos(r);
+      sy += Math.sin(r);
+    }
+    const centerLon = Math.atan2(sy / lons.length, sx / lons.length) * 180 / Math.PI;
+    const centerLat = (minLat + maxLat) / 2;
+    // Maximální úhlový rozsah trasy
+    let maxDelta = 0;
+    for (const lon of lons) {
+      let d = lon - centerLon;
+      while (d > 180) d -= 360;
+      while (d < -180) d += 360;
+      maxDelta = Math.max(maxDelta, Math.abs(d));
+    }
+    const latDelta = (maxLat - minLat);
+    const span = Math.max(latDelta, maxDelta * 2);
+    // Empirický vztah mezi rozsahem a výškou kamery
+    const altitude = Math.max(0.6, Math.min(2.5, span / 50 + 0.6));
+    globe.pointOfView({ lat: centerLat, lng: centerLon, altitude }, 2500);
   }
 
   document.getElementById('resetView').addEventListener('click', resetView);
@@ -688,65 +693,46 @@ async function onPointsChanged() {
   resetView();
 
   // Funkce pro výběr vlastního bodu kliknutím na globus
+  // Používá jednorázový onGlobeClick handler globe.gl
   function enablePickPoint(callback) {
-    const handler = new ScreenSpaceEventHandler(viewer.scene.canvas);
-    handler.setInputAction(function(click) {
-      const cartesian = viewer.scene.pickPosition(click.position);
-      if (cartesian) {
-        const carto = Cartographic.fromCartesian(cartesian);
-        const lon = CesiumMath.toDegrees(carto.longitude);
-        const lat = CesiumMath.toDegrees(carto.latitude);
-        callback({lat, lon});
-      }
-      handler.destroy();
-    }, ScreenSpaceEventType.LEFT_CLICK);
-  }
-
-  // Funkce pro plynulý přelet na trasu
-  function flyToPolyline() {
-    if (polylineEntity) {
-      viewer.flyTo(polylineEntity, {
-        offset: new HeadingPitchRange(0, -1.2, 0),
-        duration: 2.5 // plynulý přechod (v sekundách)
-      });
-    }
+    const prevCursor = globeContainer.style.cursor;
+    globeContainer.style.cursor = 'crosshair';
+    globe.onGlobeClick(({ lat, lng }) => {
+      // Odregistrovat handler
+      globe.onGlobeClick(null);
+      globeContainer.style.cursor = prevCursor;
+      callback({ lat, lon: lng });
+    });
   }
 
   // Počáteční vykreslení spojnice
   handlePointsChanged();
 
   function renderRouteMarkers() {
-    // Odstranit všechny předchozí markery
-    if (window.routeMarkers && Array.isArray(window.routeMarkers)) {
-      for (const m of window.routeMarkers) {
-        if (m) viewer.entities.remove(m);
-      }
-    }
-    window.routeMarkers = [];
-    // Vykreslit nové markery podle routePoints
+    const points = [];
+    const labels = [];
     for (let i = 0; i < routePoints.length; i++) {
       let label = '';
-      let color = Color.RED;
-      if (i === routePoints.length - 1) color = Color.BLUE;
-      else if (i > 0) color = Color.ORANGE;
-      let pos;
-      if (routePoints[i] < 0 && window['marker'+i]) {
+      let color = '#ff5050';
+      if (i === routePoints.length - 1) color = '#4aa8ff';
+      else if (i > 0) color = '#f0a040';
+      let lat, lon;
+      if (routePoints[i] < 0 && customPoints[i]) {
         label = 'Vlastní bod';
-        pos = window['marker'+i].position.getValue(viewer.clock.currentTime);
-        if (!pos) continue; // Ochrana: vlastní bod nemá pozici
+        lat = customPoints[i].lat;
+        lon = customPoints[i].lon;
       } else {
         const airport = airports[routePoints[i]];
         if (!airport) continue; // Ochrana: letiště není definováno
         label = airport.name;
-        pos = Cartesian3.fromDegrees(airport.lon, airport.lat, 0);
+        lat = airport.lat;
+        lon = airport.lon;
       }
-      const marker = viewer.entities.add({
-        position: pos,
-        point: { pixelSize: 12, color },
-        label: { text: label, font: '16px sans-serif', pixelOffset: new Cartesian2(0, -20) }
-      });
-      window.routeMarkers.push(marker);
+      points.push({ lat, lon, color, label });
+      labels.push({ lat, lon, label });
     }
+    globe.pointsData(points);
+    globe.labelsData(labels);
   }
 
   // Vždy po změně trasy volat renderRouteMarkers
@@ -785,43 +771,6 @@ Doplnit do style.css:
   100% { transform: rotate(360deg); }
 }
 */
-
-// --- Cesium symboly z globalního objektu (při načítání z CDN) ---
-const Viewer = window.Cesium.Viewer;
-const Cartesian3 = window.Cesium.Cartesian3;
-const Color = window.Cesium.Color;
-const Cartographic = window.Cesium.Cartographic;
-const CesiumMath = window.Cesium.Math;
-const ScreenSpaceEventHandler = window.Cesium.ScreenSpaceEventHandler;
-const ScreenSpaceEventType = window.Cesium.ScreenSpaceEventType;
-const HeadingPitchRange = window.Cesium.HeadingPitchRange;
-const Cartesian2 = window.Cesium.Cartesian2;
-const PolylineArrowMaterialProperty = window.Cesium.PolylineArrowMaterialProperty;
-const NearFarScalar = window.Cesium.NearFarScalar;
-const VerticalOrigin = window.Cesium.VerticalOrigin;
-const HorizontalOrigin = window.Cesium.HorizontalOrigin;
-
-// --- Generování šipkového obrázku pro billboard ---
-function createArrowCanvas(size, color) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = size * 0.38;
-  // Šipka směřující nahoru (heading 0 = sever)
-  ctx.translate(cx, cy);
-  ctx.beginPath();
-  ctx.moveTo(0, -r);           // špička
-  ctx.lineTo(r * 0.55, r * 0.5);
-  ctx.lineTo(0, r * 0.15);
-  ctx.lineTo(-r * 0.55, r * 0.5);
-  ctx.closePath();
-  ctx.fillStyle = color || 'rgba(240, 192, 64, 0.85)';
-  ctx.fill();
-  return canvas;
-}
 
 // --- Kontrola přihlášení a zobrazení login formuláře ---
 async function checkAuthAndShowApp() {

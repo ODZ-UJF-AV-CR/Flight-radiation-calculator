@@ -49,10 +49,13 @@ body {
   padding: 0;
 }
 
-#cesiumContainer {
+#globeContainer {
   flex: 1 1 auto;
   height: 100vh;
   min-width: 0;
+  position: relative;
+  overflow: hidden;
+  background: #000;
 }
 
 #sidePanel {
