@@ -265,27 +265,118 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Datum letu ──────────────────────────────────────── */
-#flightDate {
-  font-size: 0.95em;
-  font-family: inherit;
+/* ── Datum letu ─ vlastní kalendář ───────────────── */
+.flight-date-widget {
+  margin-top: 0.7em;
   background: var(--bg-input);
-  color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 0.4em 0.6em;
-  transition: border-color 0.2s;
+  padding: 0.6em;
+  user-select: none;
+  transition: opacity 0.2s;
 }
-#flightDate:focus {
-  outline: none;
-  border-color: var(--accent);
+.flight-date-widget.disabled {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
-#flightDateRow {
+.cal-header {
   display: flex;
   align-items: center;
-  gap: 0.7em;
+  justify-content: space-between;
+  gap: 0.4em;
+  margin-bottom: 0.5em;
+}
+.cal-title {
+  flex: 1 1 auto;
+  text-align: center;
+  font-weight: 600;
+  font-size: 0.95em;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.cal-nav {
+  width: 2.2em;
+  height: 2.2em;
+  padding: 0;
+  font-size: 1.15em;
+  line-height: 1;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.cal-nav:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--accent-dim);
+}
+.cal-nav:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.15em;
+  margin-bottom: 0.25em;
+  font-size: 0.72em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.cal-weekdays span {
+  text-align: center;
+  padding: 0.2em 0;
+}
+
+.cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.15em;
+}
+.cal-day {
+  aspect-ratio: 1 / 1;
+  min-height: 2.2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 0.88em;
+  font-family: inherit;
+  background: var(--bg-card);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.cal-day:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--accent-dim);
+}
+.cal-day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cal-day-empty {
+  background: transparent;
+  cursor: default;
+}
+.cal-day-outside {
+  color: var(--text-dim);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.cal-day-selected,
+.cal-day-selected:hover:not(:disabled) {
+  background: var(--accent);
+  color: #0a0a10;
+  font-weight: 700;
+  border-color: var(--accent);
 }
 
 /* ── Výsledek dávky ──────────────────────────────────── */
@@ -383,7 +474,23 @@ button:disabled {
   margin-top: 0.8em;
 }
 
-/* ── Scrollbar ───────────────────────────────────────── */
+/* ── Logo na spodku panelu ──────────────────── */
+.panel-logo {
+  margin-top: auto;
+  /* Roztahnout logo přes celou šířku panelu včetně paddingu */
+  margin-left: -1.4em;
+  margin-right: -1.4em;
+  margin-bottom: -1.5em;
+  padding-top: 0.8em;
+  display: block;
+}
+.panel-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ── Scrollbar ─────────────────────────────────── */
 #sidePanel::-webkit-scrollbar {
   width: 5px;
 }

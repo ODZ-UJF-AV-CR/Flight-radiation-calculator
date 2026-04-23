@@ -32,14 +32,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         <input type="range" id="flightLevel" min="1000" max="16000" step="500" value="10000">
       </div>
       <div class="panel-section">
-        <div id="flightDateRow">
-          <label for="flightDate" style="margin:0; cursor:pointer;">Datum letu</label>
-          <input type="date" id="flightDate" min="2000-01-01" max="2025-02-01" value="2025-01-01">
+        <label>Datum letu</label>
+        <input type="hidden" id="flightDate" value="2025-01-01">
+        <div id="flightDateWidget" class="flight-date-widget">
+          <div class="cal-header">
+            <button type="button" class="cal-nav" id="calPrevYear" aria-label="Předchozí rok">«</button>
+            <button type="button" class="cal-nav" id="calPrev" aria-label="Předchozí měsíc">‹</button>
+            <div class="cal-title" id="calTitle"></div>
+            <button type="button" class="cal-nav" id="calNext" aria-label="Další měsíc">›</button>
+            <button type="button" class="cal-nav" id="calNextYear" aria-label="Další rok">»</button>
+          </div>
+          <div class="cal-weekdays">
+            <span>Po</span><span>Út</span><span>St</span><span>Čt</span><span>Pá</span><span>So</span><span>Ne</span>
+          </div>
+          <div class="cal-days" id="calDays"></div>
         </div>
       </div>
       <div id="doseResult"></div>
       <button id="resetView">Restartovat pohled</button>
       <pre id="flightProfileDebug" style="display:none;"></pre>
+      <div class="panel-logo">
+        <img src="/static/logo.png" alt="Logo" />
+      </div>
     </div>
   `;
   const resp = await fetch('/ion_token');
@@ -76,6 +90,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function setInputsDisabled(disabled) {
     flightLevelInput.disabled = disabled;
     flightDateInput.disabled = disabled; // Zablokovat volbu data letu během výpočtu
+    // Vizuálně zablokovat i vlastní kalendář
+    if (flightDateWidget) flightDateWidget.classList.toggle('disabled', disabled);
     // Zakázat všechny dropdowny a tlačítka v seznamu bodů
     document.querySelectorAll('.route-airport-select').forEach(el => el.disabled = disabled);
     document.querySelectorAll('.add-btn, .remove-btn, .flag-btn').forEach(el => el.disabled = disabled);
@@ -478,38 +494,126 @@ async function onPointsChanged() {
     handlePointsChanged(); // Výpočet až po puštění slideru
   });
 
-  // --- Otevření výběru datumu při kliknutí kamkoliv na řádek ---
-  const flightDateRow = document.getElementById('flightDateRow');
+  // --- Vlastní kalendář v panelu (místo nativního date inputu) ---
   const flightDateInput = document.getElementById('flightDate');
-  if (flightDateRow && flightDateInput) {
-    flightDateRow.addEventListener('click', (e) => {
-      // Zabránit dvojímu otevření při kliknutí přímo na input
-      if (e.target !== flightDateInput) {
-        flightDateInput.focus();
-        flightDateInput.click();
-        // Pokus o otevření panelu kalendáře i na dotykových zařízeních
-        if (typeof flightDateInput.showPicker === 'function') {
-          flightDateInput.showPicker();
-        }
-      }
-    });
-    // Zachovat i původní chování pro změnu datumu
-    flightDateInput.addEventListener('input', () => {
-      handlePointsChanged();
-    });
-    // --- Nově: vždy otevřít picker při kliknutí na input ---
-    flightDateInput.addEventListener('click', (e) => {
-      if (typeof flightDateInput.showPicker === 'function') {
-        flightDateInput.showPicker();
-      }
-    });
-    // --- Nově: otevřít picker i při focusu (pro dotyková zařízení) ---
-    flightDateInput.addEventListener('focus', (e) => {
-      if (typeof flightDateInput.showPicker === 'function') {
-        flightDateInput.showPicker();
-      }
-    });
+  const flightDateWidget = document.getElementById('flightDateWidget');
+  const calTitle = document.getElementById('calTitle');
+  const calDays = document.getElementById('calDays');
+  const calPrev = document.getElementById('calPrev');
+  const calNext = document.getElementById('calNext');
+  const calPrevYear = document.getElementById('calPrevYear');
+  const calNextYear = document.getElementById('calNextYear');
+
+  const CAL_MIN = new Date(2000, 0, 1);
+  const CAL_MAX = new Date(2025, 1, 1);
+  const CAL_MONTH_NAMES = [
+    'Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen',
+    'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'
+  ];
+
+  function parseISODate(str) {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
   }
+  function toISODate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear()
+      && a.getMonth() === b.getMonth()
+      && a.getDate() === b.getDate();
+  }
+
+  let selectedDate = parseISODate(flightDateInput.value || '2025-01-01');
+  let viewYear = selectedDate.getFullYear();
+  let viewMonth = selectedDate.getMonth();
+
+  function renderCalendar() {
+    calTitle.textContent = `${CAL_MONTH_NAMES[viewMonth]} ${viewYear}`;
+    calDays.innerHTML = '';
+    const firstOfMonth = new Date(viewYear, viewMonth, 1);
+    // Týden začíná pondělím (JS: 0 = neděle)
+    let startDay = firstOfMonth.getDay() - 1;
+    if (startDay < 0) startDay = 6;
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    for (let i = 0; i < 42; i++) {
+      const dayNum = i - startDay + 1;
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cal-day';
+      if (dayNum < 1 || dayNum > daysInMonth) {
+        cell.classList.add('cal-day-empty');
+        cell.disabled = true;
+        cell.textContent = '';
+      } else {
+        const cellDate = new Date(viewYear, viewMonth, dayNum);
+        cell.textContent = String(dayNum);
+        if (cellDate < CAL_MIN || cellDate > CAL_MAX) {
+          cell.classList.add('cal-day-outside');
+          cell.disabled = true;
+        }
+        if (sameDay(cellDate, selectedDate)) {
+          cell.classList.add('cal-day-selected');
+        }
+        cell.addEventListener('click', () => {
+          selectedDate = cellDate;
+          flightDateInput.value = toISODate(cellDate);
+          renderCalendar();
+          handlePointsChanged();
+        });
+      }
+      calDays.appendChild(cell);
+    }
+    // Zakázat navigaci mimo povolený rozsah
+    const lastDayPrev = new Date(viewYear, viewMonth, 0);
+    calPrev.disabled = lastDayPrev < CAL_MIN;
+    const firstDayNext = new Date(viewYear, viewMonth + 1, 1);
+    calNext.disabled = firstDayNext > CAL_MAX;
+    // Skok o rok dozadu/dopředu: zakázat, pokud už není ani jeden měsíc v povoleném rozsahu
+    const lastDayPrevYear = new Date(viewYear - 1, viewMonth + 1, 0);
+    calPrevYear.disabled = lastDayPrevYear < CAL_MIN;
+    const firstDayNextYear = new Date(viewYear + 1, viewMonth, 1);
+    calNextYear.disabled = firstDayNextYear > CAL_MAX;
+  }
+
+  // Omezení zobrazeného měsíce do povoleného rozsahu
+  function clampViewToRange() {
+    const firstOfView = new Date(viewYear, viewMonth, 1);
+    const lastOfView = new Date(viewYear, viewMonth + 1, 0);
+    if (lastOfView < CAL_MIN) {
+      viewYear = CAL_MIN.getFullYear();
+      viewMonth = CAL_MIN.getMonth();
+    } else if (firstOfView > CAL_MAX) {
+      viewYear = CAL_MAX.getFullYear();
+      viewMonth = CAL_MAX.getMonth();
+    }
+  }
+
+  calPrev.addEventListener('click', () => {
+    if (viewMonth === 0) { viewMonth = 11; viewYear -= 1; }
+    else { viewMonth -= 1; }
+    renderCalendar();
+  });
+  calNext.addEventListener('click', () => {
+    if (viewMonth === 11) { viewMonth = 0; viewYear += 1; }
+    else { viewMonth += 1; }
+    renderCalendar();
+  });
+  calPrevYear.addEventListener('click', () => {
+    viewYear -= 1;
+    clampViewToRange();
+    renderCalendar();
+  });
+  calNextYear.addEventListener('click', () => {
+    viewYear += 1;
+    clampViewToRange();
+    renderCalendar();
+  });
+
+  renderCalendar();
 
   // --- Debounce pro změny v UI (dropdown, slider, vlastní bod) ---
   let debounceTimeout = null;
