@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div id="globeContainer"></div>
     <div id="sidePanel">
       <h2 class="panel-title">Cosmic Odyssey</h2>
+      <button id="randomRouteBtn" class="random-route-btn">🎲 Náhodné letiště</button>
       <div class="panel-section">
         <label>Trasa</label>
         <div id="routePointsList" style="margin-top:0.6em;"></div>
@@ -57,10 +58,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span>Po</span><span>Út</span><span>St</span><span>Čt</span><span>Pá</span><span>So</span><span>Ne</span>
           </div>
           <div class="cal-days" id="calDays"></div>
+          <div class="cal-year-shortcuts" id="calYearShortcuts"></div>
         </div>
       </div>
       <div id="doseResult"></div>
-      <button id="resetView">Restartovat pohled</button>
       <pre id="flightProfileDebug" style="display:none;"></pre>
       <div class="panel-logo">
         <img src="/static/logo.png" alt="Logo" />
@@ -70,12 +71,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // --- Inicializace globe.gl ---
   const globeContainer = document.getElementById('globeContainer');
+  // Denní textura z NASA Blue Marble (5400x2700) hostovaná lokálně
   const globe = Globe()(globeContainer)
-    .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
+    .globeImageUrl('/static/textures/earth-day.jpg')
     .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
     .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
-    .atmosphereColor('#6cb7ff')
-    .atmosphereAltitude(0.18)
+    .atmosphereColor('#9cc6ff')
+    .atmosphereAltitude(0.2)
     .showGraticules(false)
     .width(globeContainer.clientWidth)
     .height(globeContainer.clientHeight);
@@ -99,7 +101,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     .labelText('label')
     .labelSize(0.55)
     .labelDotRadius(0)
-    .labelColor(() => 'rgba(255, 255, 255, 0.92)')
+    // Teple žlutá je dobře čitelná nad kontinenty i oceány
+    .labelColor(() => '#f0c040')
     .labelAltitude(0.012)
     .labelResolution(2);
 
@@ -147,8 +150,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Zakázat všechny dropdowny a tlačítka v seznamu bodů
     document.querySelectorAll('.route-airport-select').forEach(el => el.disabled = disabled);
     document.querySelectorAll('.add-btn, .remove-btn, .flag-btn').forEach(el => el.disabled = disabled);
-    // Tlačítko restartovat pohled zůstává vždy povolené
-    document.getElementById('resetView').disabled = false;
+    // Tlačítko náhodného letiště blokovat při výpočtu
+    const randomBtn = document.getElementById('randomRouteBtn');
+    if (randomBtn) randomBtn.disabled = disabled;
   }
 
   // --- Nový stav: seznam bodů trasy (minimálně 2) ---
@@ -437,10 +441,31 @@ async function onPointsChanged() {
   let hours = Math.floor(totalTime / 60);
   let minutes = Math.round(totalTime % 60);
   let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
-  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr}`;
+  const distanceKm = computeTotalDistanceKm();
+  const distanceStr = `${Math.round(distanceKm)} km`;
+  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr} <br> Vzdálenost: ${distanceStr}`;
   // 3. Vykreslení trasy
   resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
 }
+
+  // --- Výpočet celkové přeletěné vzdálenosti (ortodroma mezi sousedními body) ---
+  function computeTotalDistanceKm() {
+    if (routePoints.length < 2) return 0;
+    const R = 6371; // km
+    let total = 0;
+    for (let i = 0; i < routePoints.length - 1; i++) {
+      const a = getRoutePoint(i);
+      const b = getRoutePoint(i + 1);
+      if (!a || !b) continue;
+      const lat1 = a.lat * Math.PI / 180;
+      const lat2 = b.lat * Math.PI / 180;
+      const dLat = (b.lat - a.lat) * Math.PI / 180;
+      const dLon = (b.lon - a.lon) * Math.PI / 180;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+      total += 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+    return total;
+  }
 
   // --- Aktualizace vrstvy letové trasy v globe.gl ---
   function updatePolyline() {
@@ -484,6 +509,10 @@ async function onPointsChanged() {
   const calNext = document.getElementById('calNext');
   const calPrevYear = document.getElementById('calPrevYear');
   const calNextYear = document.getElementById('calNextYear');
+  const calYearShortcuts = document.getElementById('calYearShortcuts');
+
+  // Zkratky na 1.1. vybraných letů
+  const YEAR_SHORTCUTS = [2001, 2009, 2014, 2020, 2025];
 
   const CAL_MIN = new Date(2000, 0, 1);
   const CAL_MAX = new Date(2025, 1, 1);
@@ -511,6 +540,34 @@ async function onPointsChanged() {
   let selectedDate = parseISODate(flightDateInput.value || '2025-01-01');
   let viewYear = selectedDate.getFullYear();
   let viewMonth = selectedDate.getMonth();
+
+  // Vykreslení tlačítek-zkratek pod kalendářem (1.1. vybraných letů)
+  function renderYearShortcuts() {
+    calYearShortcuts.innerHTML = '';
+    for (const y of YEAR_SHORTCUTS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cal-year-btn';
+      btn.textContent = String(y);
+      const target = new Date(y, 0, 1);
+      // Zakázat zkratky mimo povolený rozsah kalendáře
+      if (target < CAL_MIN || target > CAL_MAX) {
+        btn.disabled = true;
+      }
+      if (sameDay(target, selectedDate)) {
+        btn.classList.add('cal-year-btn-selected');
+      }
+      btn.addEventListener('click', () => {
+        selectedDate = target;
+        viewYear = y;
+        viewMonth = 0;
+        flightDateInput.value = toISODate(target);
+        renderCalendar();
+        handlePointsChanged();
+      });
+      calYearShortcuts.appendChild(btn);
+    }
+  }
 
   function renderCalendar() {
     calTitle.textContent = `${CAL_MONTH_NAMES[viewMonth]} ${viewYear}`;
@@ -558,6 +615,8 @@ async function onPointsChanged() {
     calPrevYear.disabled = lastDayPrevYear < CAL_MIN;
     const firstDayNextYear = new Date(viewYear + 1, viewMonth, 1);
     calNextYear.disabled = firstDayNextYear > CAL_MAX;
+    // Aktualizovat zvýraznění aktivní zkratky podle vybraného data
+    renderYearShortcuts();
   }
 
   // Omezení zobrazeného měsíce do povoleného rozsahu
@@ -687,7 +746,9 @@ async function onPointsChanged() {
     globe.pointOfView({ lat: centerLat, lng: centerLon, altitude }, 2500);
   }
 
-  document.getElementById('resetView').addEventListener('click', resetView);
+  document.getElementById('randomRouteBtn').addEventListener('click', () => {
+    resetRouteToRandomAirports();
+  });
 
   // Po načtení rovnou nastav výchozí pohled
   resetView();

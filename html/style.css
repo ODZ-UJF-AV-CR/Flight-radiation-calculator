@@ -68,10 +68,10 @@ body {
   border-left: 1px solid var(--border);
   color: var(--text);
   z-index: 10;
-  padding: 1.8em 1.4em 1.5em 1.4em;
+  padding: 0.9em 1.4em 0.9em 1.4em;
   display: flex;
   flex-direction: column;
-  gap: 1.2em;
+  gap: 0.55em;
 }
 
 /* ── Nadpis panelu ───────────────────────────────────── */
@@ -96,7 +96,7 @@ body {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1em 1em;
+  padding: 0.55em 1em;
 }
 
 .panel-section label {
@@ -133,18 +133,20 @@ button:disabled {
   cursor: not-allowed;
 }
 
-#resetView {
-  background: transparent;
+/* Tlačítko náhodného letiště (nahoru v panelu) */
+.random-route-btn {
+  width: 100%;
+  padding: 0.7em;
+  background: linear-gradient(135deg, rgba(240, 192, 64, 0.18), rgba(240, 192, 64, 0.06));
   border: 1px solid var(--accent-dim);
   color: var(--accent);
   font-weight: 600;
+  font-size: 0.95em;
   letter-spacing: 0.3px;
-  width: 100%;
-  padding: 0.65em;
   transition: all 0.2s ease;
 }
-#resetView:hover {
-  background: rgba(240, 192, 64, 0.08);
+.random-route-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(240, 192, 64, 0.28), rgba(240, 192, 64, 0.1));
   border-color: var(--accent);
 }
 
@@ -270,7 +272,7 @@ button:disabled {
 
 /* ── Datum letu ─ vlastní kalendář ───────────────── */
 .flight-date-widget {
-  margin-top: 0.7em;
+  margin-top: 0.35em;
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -288,7 +290,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 0.4em;
-  margin-bottom: 0.5em;
+  margin-bottom: 0.25em;
 }
 .cal-title {
   flex: 1 1 auto;
@@ -343,7 +345,7 @@ button:disabled {
 }
 .cal-day {
   aspect-ratio: 1 / 1;
-  min-height: 2.2em;
+  min-height: 1.8em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -382,18 +384,51 @@ button:disabled {
   border-color: var(--accent);
 }
 
-/* ── Výsledek dávky ──────────────────────────────────── */
+/* Zkratky na roky pod kalendářem */
+.cal-year-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.2em;
+  margin-top: 0.3em;
+}
+.cal-year-btn {
+  padding: 0.35em 0.25em;
+  font-size: 0.82em;
+  font-weight: 600;
+  font-family: inherit;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.cal-year-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--accent-dim);
+}
+.cal-year-btn-selected,
+.cal-year-btn-selected:hover:not(:disabled) {
+  background: var(--accent);
+  color: #0a0a10;
+  border-color: var(--accent);
+}
+.cal-year-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── Výsledek dávky ──────────────────────────────── */
 #doseResult {
   background: linear-gradient(135deg, rgba(240, 192, 64, 0.08), rgba(240, 192, 64, 0.03));
   border: 1px solid var(--accent-dim);
   border-radius: var(--radius);
-  padding: 1em 1.1em;
-  font-size: 1.05em;
+  padding: 0.8em 1.1em;
+  font-size: 1em;
   font-weight: 600;
+  line-height: 1.45;
   color: var(--accent);
-  min-height: 2.8em;
-  display: flex;
-  align-items: center;
+  display: block;
 }
 
 #doseResult:empty {
@@ -480,17 +515,14 @@ button:disabled {
 /* ── Logo na spodku panelu ──────────────────── */
 .panel-logo {
   margin-top: auto;
-  /* Roztahnout logo přes celou šířku panelu včetně paddingu */
-  margin-left: -1.4em;
-  margin-right: -1.4em;
-  margin-bottom: -1.5em;
-  padding-top: 0.8em;
+  padding-top: 0.3em;
   display: block;
 }
 .panel-logo img {
   display: block;
-  width: 100%;
+  width: 75%;
   height: auto;
+  margin: 0 auto;
 }
 
 /* ── Scrollbar ─────────────────────────────────── */
