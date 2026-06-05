@@ -61,7 +61,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="cal-year-shortcuts" id="calYearShortcuts"></div>
         </div>
       </div>
+      <button id="calculateBtn" class="calculate-btn">Spočítat</button>
       <div id="doseResult"></div>
+      <div id="historyPanel" class="history-panel"></div>
       <pre id="flightProfileDebug" style="display:none;"></pre>
       <div class="panel-logo">
         <img src="/static/logo.png" alt="Logo" />
@@ -144,15 +146,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Funkce pro povolení/zakázání vstupů během výpočtu
   function setInputsDisabled(disabled) {
     flightLevelInput.disabled = disabled;
-    flightDateInput.disabled = disabled; // Zablokovat volbu data letu během výpočtu
-    // Vizuálně zablokovat i vlastní kalendář
+    flightDateInput.disabled = disabled;
     if (flightDateWidget) flightDateWidget.classList.toggle('disabled', disabled);
-    // Zakázat všechny dropdowny a tlačítka v seznamu bodů
     document.querySelectorAll('.route-airport-select').forEach(el => el.disabled = disabled);
     document.querySelectorAll('.add-btn, .remove-btn, .flag-btn').forEach(el => el.disabled = disabled);
-    // Tlačítko náhodného letiště blokovat při výpočtu
     const randomBtn = document.getElementById('randomRouteBtn');
     if (randomBtn) randomBtn.disabled = disabled;
+    const calcBtn = document.getElementById('calculateBtn');
+    if (calcBtn) calcBtn.disabled = disabled;
   }
 
   // --- Nový stav: seznam bodů trasy (minimálně 2) ---
@@ -200,10 +201,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         handlePointsChanged();
         renderRoutePointsList();
       };
-      // --- Přidáno: prodloužení timeoutu při otevření dropdownu ---
-      select.addEventListener('focus', () => {
-        scheduleCalculation(30000)
-      });
 
       pointBox.appendChild(select);
 
@@ -392,6 +389,92 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let lastCalculationTimeout = null;
 
+  // --- Historie výpočtů ---
+  let calculationHistory = (() => {
+    try { return JSON.parse(localStorage.getItem('calcHistory') || '[]'); } catch(e) { return []; }
+  })();
+
+  function getShortName(name) {
+    const m = name && name.match(/\((\w{2,4})\)/);
+    return m ? m[1] : (name ? name.slice(0, 4) : '?');
+  }
+
+  function saveToHistory(dose, date) {
+    const fromIdx = routePoints[0];
+    const toIdx = routePoints[routePoints.length - 1];
+    const fromName = fromIdx >= 0 ? (airports[fromIdx]?.name || '') : 'Bod';
+    const toName = toIdx >= 0 ? (airports[toIdx]?.name || '') : 'Bod';
+    const entry = {
+      dose,
+      from: getShortName(fromName),
+      to: getShortName(toName),
+      date: toISODate(date),
+      flightLevel,
+      routePoints: [...routePoints],
+      customPoints: JSON.parse(JSON.stringify(customPoints))
+    };
+    calculationHistory.push(entry);
+    if (calculationHistory.length > 10) calculationHistory.shift();
+    try { localStorage.setItem('calcHistory', JSON.stringify(calculationHistory)); } catch(e) {}
+  }
+
+  function renderHistory() {
+    const panel = document.getElementById('historyPanel');
+    if (!panel) return;
+    if (calculationHistory.length === 0) { panel.innerHTML = ''; return; }
+    const maxDose = Math.max(...calculationHistory.map(e => e.dose), 0.01);
+    const BAR_MAX = 56;
+    const cols = calculationHistory.map((e, i) => {
+      const barH = Math.max(3, Math.round((e.dose / maxDose) * BAR_MAX));
+      const d = parseISODate(e.date);
+      const yymm = `${String(d.getFullYear()).slice(2)}/${String(d.getMonth()+1).padStart(2,'0')}`;
+      const flStr = Math.round(e.flightLevel / 100) * 100;
+      return `<div class="hcol${i===calculationHistory.length-1?' hcol-active':''}" data-idx="${i}">
+        <div class="hbar-wrap"><div class="hbar" style="height:${barH}px"></div></div>
+        <div class="hval hdose">${e.dose.toFixed(1)}</div>
+        <div class="hval">${e.from}</div>
+        <div class="hval">${e.to}</div>
+        <div class="hval">${yymm}</div>
+        <div class="hval">${flStr}</div>
+      </div>`;
+    }).join('');
+    panel.innerHTML = `<div class="history-outer">
+      <div class="history-row-labels">
+        <div class="hrl-bar-space"></div>
+        <div class="hrl">dávka</div>
+        <div class="hrl">OD</div>
+        <div class="hrl">DO</div>
+        <div class="hrl">yy/mm</div>
+        <div class="hrl">FL</div>
+      </div>
+      <div class="history-cols">${cols}</div>
+    </div>`;
+    panel.querySelectorAll('.hcol').forEach(col => {
+      col.addEventListener('click', () => {
+        const idx = parseInt(col.dataset.idx, 10);
+        restoreFromHistory(calculationHistory[idx]);
+      });
+    });
+  }
+
+  async function restoreFromHistory(entry) {
+    routePoints = [...entry.routePoints];
+    for (const k of Object.keys(customPoints)) delete customPoints[k];
+    Object.assign(customPoints, JSON.parse(JSON.stringify(entry.customPoints)));
+    flightLevel = entry.flightLevel;
+    flightLevelInput.value = flightLevel;
+    flightLevelValue.textContent = flightLevel;
+    const d = parseISODate(entry.date);
+    selectedDate = d;
+    viewYear = d.getFullYear();
+    viewMonth = d.getMonth();
+    flightDateInput.value = entry.date;
+    renderCalendar();
+    renderRoutePointsList();
+    handlePointsChanged();
+    await runCalculation();
+  }
+
 function pickRandomAirports() {
   if (!airports || airports.length < 2) return [0, 1];
   let idx1 = 0; // První letiště vždy první v seznamu
@@ -402,13 +485,12 @@ function pickRandomAirports() {
   return [idx1, idx2];
 }
 
-function resetRouteToRandomAirports() {
-  // Odstranit všechny vlastní body
+async function resetRouteToRandomAirports() {
   for (const k of Object.keys(customPoints)) delete customPoints[k];
   routePoints = pickRandomAirports();
   renderRoutePointsList();
   handlePointsChanged();
-  resetView(); // Po restartu aktualizovat pohled na trasu
+  await runCalculation();
 }
 
 function resetInactivityTimeout() {
@@ -418,34 +500,26 @@ function resetInactivityTimeout() {
   }, 2*60* 1000); // 2 minuty
 }
 
-// --- Hlavní handler změny bodů ---
-async function onPointsChanged() {
-  // 1. Vygeneruj a ulož flightProfile
+// --- Výpočet dávky (voláno tlačítkem Spočítat nebo po resetu) ---
+async function runCalculation() {
   currentFlightProfile = generateFlightProfile();
   showFlightProfileDebug(currentFlightProfile);
   if (!currentFlightProfile || currentFlightProfile.length < 2) return;
-  // 2. Výpočet dávky
   showDoseLoading();
   setInputsDisabled(true);
-  renderRouteMarkers();
-  updatePolyline();
   let curDate = new Date(document.getElementById('flightDate').value);
   const dose = await estimateDoseDetailed(currentFlightProfile, curDate);
   setInputsDisabled(false);
-  // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
-  let totalTime = 0;
-  if (currentFlightProfile && currentFlightProfile.length > 0) {
-    totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min;
-  }
-  // Převod na hodiny a minuty
+  let totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min;
   let hours = Math.floor(totalTime / 60);
   let minutes = Math.round(totalTime % 60);
   let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
   const distanceKm = computeTotalDistanceKm();
   const distanceStr = `${Math.round(distanceKm)} km`;
-  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr} <br> Vzdálenost: ${distanceStr}`;
-  // 3. Vykreslení trasy
-  resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
+  doseResult.innerHTML = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr} <br> Vzdálenost: ${distanceStr}`;
+  saveToHistory(dose, curDate);
+  renderHistory();
+  resetInactivityTimeout();
 }
 
   // --- Výpočet celkové přeletěné vzdálenosti (ortodroma mezi sousedními body) ---
@@ -497,7 +571,7 @@ async function onPointsChanged() {
   flightLevelInput.addEventListener('change', () => {
     flightLevel = parseInt(flightLevelInput.value, 10);
     flightLevelValue.textContent = flightLevel;
-    handlePointsChanged(); // Výpočet až po puštění slideru
+    handlePointsChanged();
   });
 
   // --- Vlastní kalendář v panelu (místo nativního date inputu) ---
@@ -655,37 +729,15 @@ async function onPointsChanged() {
 
   renderCalendar();
 
-  // --- Debounce pro změny v UI (dropdown, slider, vlastní bod) ---
-  let debounceTimeout = null;
-  let isCalculating = false;
-
-  function scheduleCalculation(timeoutMs = 2000) {
-    if (debounceTimeout) clearTimeout(debounceTimeout);
-    // Ihned po změně trasy zobrazit animaci jako při výpočtu dávky
-    doseResult.innerHTML = '<span class="loader"></span>';
+  // --- Vizuální aktualizace trasy (bez výpočtu dávky) ---
+  function handlePointsChanged() {
     currentFlightProfile = generateFlightProfile();
     showFlightProfileDebug(currentFlightProfile);
     renderRouteMarkers();
     updatePolyline();
-    resetView(); // Přidáno: po začátku výpočtu restartovat pohled
-    debounceTimeout = setTimeout(() => {
-      setInputsDisabled(true); // Zakázat ovládání těsně před výpočtem
-      isCalculating = true;
-      onPointsChanged().finally(() => {
-        setInputsDisabled(false);
-        isCalculating = false;
-      });
-    }, timeoutMs);
+    resetView();
+    doseResult.innerHTML = '<span class="dose-hint">Stiskněte Spočítat</span>';
   }
-
-  // --- Úprava handlerů pro všechny UI vstupy ---
-  function handlePointsChanged() {
-    scheduleCalculation(2000);
-  }
-
-  // Dropdowny a slider už volají handlePointsChanged, není třeba měnit jejich onChange/onInput
-  // Funkce enablePickPoint musí také volat handlePointsChanged až po výběru bodu
-  // (již je zajištěno ve flagBtn.onclick)
 
   // Výchozí pozice pro zobrazení celé zeměkoule
   const globeLon = 14.26; // Praha, ale není podstatné, při velké výšce je vidět celá Země
@@ -766,8 +818,15 @@ async function onPointsChanged() {
     });
   }
 
-  // Počáteční vykreslení spojnice
+  // Tlačítko Spočítat
+  document.getElementById('calculateBtn').addEventListener('click', () => {
+    runCalculation();
+  });
+
+  // Počáteční vykreslení trasy a výpočet
   handlePointsChanged();
+  renderHistory();
+  runCalculation();
 
   function renderRouteMarkers() {
     const points = [];
