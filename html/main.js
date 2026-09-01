@@ -1,4 +1,44 @@
 import { estimateDoseDetailed } from './doseModel.js';
+import { t, getLang, setLang, LANGS } from './i18n.js';
+
+function multilineToHtml(text) {
+  return text
+    .split('\n')
+    .map(line => `<p>${line.replace(/</g, '&lt;')}</p>`)
+    .join('');
+}
+
+function renderLangSwitcher() {
+  const currentLang = getLang();
+  return `
+    <div id="langSwitcher" class="lang-switcher">
+      ${LANGS.map(l => `<button type="button" class="lang-btn${l.code === currentLang ? ' active' : ''}" data-lang="${l.code}">${l.label}</button>`).join('')}
+    </div>
+  `;
+}
+
+function renderInfoBox() {
+  return `
+    <div id="infoBoxOverlay" class="info-box-overlay" hidden>
+      <div id="infoBox" class="info-box" role="dialog" aria-modal="true" aria-labelledby="infoBoxTitle">
+        <button type="button" id="infoBoxClose" class="info-box-close" title="${t('infoCloseTitle')}">✕</button>
+        <h2 id="infoBoxTitle">Cosmic Odyssey - Flights</h2>
+        <details open>
+          <summary>${t('infoAboutTitle')}</summary>
+          ${multilineToHtml(t('infoAboutText'))}
+        </details>
+        <details>
+          <summary>${t('infoWhatTitle')}</summary>
+          ${multilineToHtml(t('infoWhatText'))}
+        </details>
+        <details>
+          <summary>${t('infoHowTitle')}</summary>
+          ${multilineToHtml(t('infoHowText'))}
+        </details>
+      </div>
+    </div>
+  `;
+}
 
 // --- Konstanty pro převod mezi stopami/metry a výškou globe.gl ---
 // globe.gl používá jako jednotku výšky zlomek poloměru Země
@@ -16,7 +56,7 @@ function ftToGlobeAlt(ft) {
 function groupAirportsByRegion(airports) {
     const groups = {};
     for (const airport of airports) {
-      const region = airport.region || 'Jiné';
+      const region = airport.region || t('otherRegion');
       if (!groups[region]) groups[region] = [];
       groups[region].push(airport);
     }
@@ -30,46 +70,75 @@ function groupAirportsByRegion(airports) {
   }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  document.documentElement.lang = getLang();
   document.querySelector('#app').innerHTML = `
     <div id="globeContainer"></div>
     <div id="sidePanel">
-      <h2 class="panel-title">Cosmic Odyssey</h2>
-      <button id="randomRouteBtn" class="random-route-btn">🎲 Náhodné letiště</button>
+      <div class="panel-title-row">
+        <h2 class="panel-title">Cosmic Odyssey</h2>
+        <div class="panel-title-controls">
+          ${renderLangSwitcher()}
+          <button type="button" id="infoButton" class="info-button" title="${t('infoButtonTitle')}">ℹ️</button>
+        </div>
+      </div>
+      <button id="randomRouteBtn" class="random-route-btn">${t('randomAirportBtn')}</button>
       <div class="panel-section">
-        <label>Trasa</label>
+        <label>${t('routeLabel')}</label>
         <div id="routePointsList" style="margin-top:0.6em;"></div>
       </div>
       <div class="panel-section">
-        <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label>
+        <label for="flightLevel">${t('flightLevelLabel')}: <span id="flightLevelValue">10000</span> m</label>
         <input type="range" id="flightLevel" min="1000" max="16000" step="500" value="10000">
       </div>
       <div class="panel-section">
-        <label>Datum letu</label>
+        <label>${t('flightDateLabel')}</label>
         <input type="hidden" id="flightDate" value="2025-01-01">
         <div id="flightDateWidget" class="flight-date-widget">
           <div class="cal-header">
-            <button type="button" class="cal-nav" id="calPrevYear" aria-label="Předchozí rok">«</button>
-            <button type="button" class="cal-nav" id="calPrev" aria-label="Předchozí měsíc">‹</button>
+            <button type="button" class="cal-nav" id="calPrevYear" aria-label="${t('calPrevYearAria')}">«</button>
+            <button type="button" class="cal-nav" id="calPrev" aria-label="${t('calPrevMonthAria')}">‹</button>
             <div class="cal-title" id="calTitle"></div>
-            <button type="button" class="cal-nav" id="calNext" aria-label="Další měsíc">›</button>
-            <button type="button" class="cal-nav" id="calNextYear" aria-label="Další rok">»</button>
+            <button type="button" class="cal-nav" id="calNext" aria-label="${t('calNextMonthAria')}">›</button>
+            <button type="button" class="cal-nav" id="calNextYear" aria-label="${t('calNextYearAria')}">»</button>
           </div>
           <div class="cal-weekdays">
-            <span>Po</span><span>Út</span><span>St</span><span>Čt</span><span>Pá</span><span>So</span><span>Ne</span>
+            ${t('weekdays').map(d => `<span>${d}</span>`).join('')}
           </div>
           <div class="cal-days" id="calDays"></div>
           <div class="cal-year-shortcuts" id="calYearShortcuts"></div>
         </div>
       </div>
-      <button id="calculateBtn" class="calculate-btn">Spočítat</button>
+      <button id="calculateBtn" class="calculate-btn">${t('calculateBtn')}</button>
       <div id="doseResult"></div>
       <div id="historyPanel" class="history-panel"></div>
       <pre id="flightProfileDebug" style="display:none;"></pre>
       <div class="panel-logo">
-        <img src="/static/logo.png" alt="Logo" />
+        <img src="/static/logo.png" alt="${t('logoAlt')}" />
       </div>
     </div>
+    ${renderInfoBox()}
   `;
+
+  // --- Přepínač jazyka ---
+  document.querySelectorAll('#langSwitcher .lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setLang(btn.dataset.lang);
+      location.reload();
+    });
+  });
+
+  // --- Infobox "O aplikaci" ---
+  const infoBoxOverlay = document.getElementById('infoBoxOverlay');
+  const openInfoBox = () => { infoBoxOverlay.hidden = false; };
+  const closeInfoBox = () => { infoBoxOverlay.hidden = true; };
+  document.getElementById('infoButton').addEventListener('click', openInfoBox);
+  document.getElementById('infoBoxClose').addEventListener('click', closeInfoBox);
+  infoBoxOverlay.addEventListener('click', (e) => {
+    if (e.target === infoBoxOverlay) closeInfoBox();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !infoBoxOverlay.hidden) closeInfoBox();
+  });
 
   // --- Inicializace globe.gl ---
   const globeContainer = document.getElementById('globeContainer');
@@ -140,7 +209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const airportGroups = groupAirportsByRegion(airports);
 
   function showDoseLoading() {
-    doseResult.innerHTML = '<span class="loader"></span> Výpočet dávky...';
+    doseResult.innerHTML = `<span class="loader"></span> ${t('calculating')}`;
   }
 
   // Funkce pro povolení/zakázání vstupů během výpočtu
@@ -207,7 +276,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Vlaječka (vlastní bod) za každým dropdownem
       const flagBtn = document.createElement('button');
       flagBtn.className = 'flag-btn';
-      flagBtn.title = 'Vybrat vlastní bod';
+      flagBtn.title = t('pickCustomPointTitle');
       flagBtn.innerText = '🏳️';
       flagBtn.onclick = () => {
         enablePickPoint(({lat, lon}) => {
@@ -223,7 +292,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (routePoints.length > 2 && i > 0 && i < routePoints.length - 1) {
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-btn';
-        removeBtn.title = 'Odebrat tento bod';
+        removeBtn.title = t('removeWaypointTitle');
         removeBtn.innerText = '✕';
         removeBtn.onclick = () => {
           routePoints.splice(i, 1);
@@ -241,7 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (i < routePoints.length - 1) {
         const addBtn = document.createElement('button');
         addBtn.className = 'add-btn';
-        addBtn.title = 'Přidat přestupní bod';
+        addBtn.title = t('addWaypointTitle');
         addBtn.innerText = '+';
         addBtn.onclick = () => {
           // Nový bod bude kopie předchozího (nebo první letiště)
@@ -402,8 +471,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function saveToHistory(dose, date) {
     const fromIdx = routePoints[0];
     const toIdx = routePoints[routePoints.length - 1];
-    const fromName = fromIdx >= 0 ? (airports[fromIdx]?.name || '') : 'Bod';
-    const toName = toIdx >= 0 ? (airports[toIdx]?.name || '') : 'Bod';
+    const fromName = fromIdx >= 0 ? (airports[fromIdx]?.name || '') : t('shortPointLabel');
+    const toName = toIdx >= 0 ? (airports[toIdx]?.name || '') : t('shortPointLabel');
     const entry = {
       dose,
       from: getShortName(fromName),
@@ -441,11 +510,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     panel.innerHTML = `<div class="history-outer">
       <div class="history-row-labels">
         <div class="hrl-bar-space"></div>
-        <div class="hrl">dávka</div>
-        <div class="hrl">OD</div>
-        <div class="hrl">DO</div>
-        <div class="hrl">yy/mm</div>
-        <div class="hrl">FL</div>
+        <div class="hrl">${t('historyDoseLabel')}</div>
+        <div class="hrl">${t('historyFromLabel')}</div>
+        <div class="hrl">${t('historyToLabel')}</div>
+        <div class="hrl">${t('historyDateLabel')}</div>
+        <div class="hrl">${t('historyFlLabel')}</div>
       </div>
       <div class="history-cols">${cols}</div>
     </div>`;
@@ -516,7 +585,7 @@ async function runCalculation() {
   let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
   const distanceKm = computeTotalDistanceKm();
   const distanceStr = `${Math.round(distanceKm)} km`;
-  doseResult.innerHTML = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr} <br> Vzdálenost: ${distanceStr}`;
+  doseResult.innerHTML = `${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv <br> ${t('flightTimePrefix')}: ${timeStr} <br> ${t('distancePrefix')}: ${distanceStr}`;
   saveToHistory(dose, curDate);
   renderHistory();
   resetInactivityTimeout();
@@ -590,10 +659,7 @@ async function runCalculation() {
 
   const CAL_MIN = new Date(2000, 0, 1);
   const CAL_MAX = new Date(2025, 1, 1);
-  const CAL_MONTH_NAMES = [
-    'Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen',
-    'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'
-  ];
+  const CAL_MONTH_NAMES = t('monthNames');
 
   function parseISODate(str) {
     const [y, m, d] = str.split('-').map(Number);
@@ -736,7 +802,7 @@ async function runCalculation() {
     renderRouteMarkers();
     updatePolyline();
     resetView();
-    doseResult.innerHTML = '<span class="dose-hint">Stiskněte Spočítat</span>';
+    doseResult.innerHTML = `<span class="dose-hint">${t('pressCalculateHint')}</span>`;
   }
 
   // Výchozí pozice pro zobrazení celé zeměkoule
@@ -838,7 +904,7 @@ async function runCalculation() {
       else if (i > 0) color = '#f0a040';
       let lat, lon;
       if (routePoints[i] < 0 && customPoints[i]) {
-        label = 'Vlastní bod';
+        label = t('customPointLabel');
         lat = customPoints[i].lat;
         lon = customPoints[i].lon;
       } else {
@@ -915,10 +981,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Přidat login panel do DOMu
   const loginHtml = `
     <div id="loginPanel" style="display:none;">
-      <h2>Přihlášení</h2>
+      <h2>${t('loginTitle')}</h2>
       <form id="loginForm">
-        <input type="password" id="loginPassword" placeholder="Zadejte heslo" autocomplete="current-password">
-        <button type="submit">Přihlásit</button>
+        <input type="password" id="loginPassword" placeholder="${t('loginPasswordPlaceholder')}" autocomplete="current-password">
+        <button type="submit">${t('loginButton')}</button>
         <div id="loginError"></div>
       </form>
     </div>
@@ -940,7 +1006,7 @@ document.addEventListener('DOMContentLoaded', () => {
       checkAuthAndShowApp();
       location.reload(); // pro jistotu reload, aby se načetly cookies
     } else {
-      document.getElementById('loginError').textContent = data.error || 'Chyba přihlášení';
+      document.getElementById('loginError').textContent = data.error || t('loginErrorDefault');
     }
   });
 });

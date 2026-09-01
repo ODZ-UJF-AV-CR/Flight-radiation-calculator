@@ -261,13 +261,19 @@ password = None
 ion_token = os.environ.get('CESIUM_ION_KEY')
 password = os.environ.get('APP_PASSWORD')
 
+def _resolve_config_value(value):
+    # Nevyřešený placeholder (např. "ENV:APP_PASSWORD") znamená, že hodnota není nastavena
+    if isinstance(value, str) and value.startswith("ENV:"):
+        return None
+    return value
+
 # Pokud nejsou v ENV, zkusit načíst z config.json
 if not ion_token or not password:
     try:
         with open('config.json', 'r') as f:
             config = json.load(f)
-            ion_token = ion_token or config.get('ion_key', None)
-            password = password or config.get('password', None)
+            ion_token = ion_token or _resolve_config_value(config.get('ion_key', None))
+            password = password or _resolve_config_value(config.get('password', None))
     except FileNotFoundError:
         print("Warning: config.json not found, using only environment variables")
 
@@ -293,9 +299,9 @@ def login(request: Request, data: dict = Body(...)):
         retry_after = int(LOGIN_RATE_LIMIT_SECONDS - (now - last_login_attempt))
         return JSONResponse({"success": False, "error": f"Příliš časté pokusy o přihlášení. Zkuste znovu za {retry_after} s."}, status_code=429)
     last_login_attempt = now
-    password = data.get("password", "")
-    expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
-    if password == password:
+    input_password = data.get("password", "")
+    if not password or input_password == password:
+        expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
         response = JSONResponse({"success": True})
         response.set_cookie(key="flights_session", value=expected, httponly=True, max_age=60*60*8)
         return response
@@ -306,8 +312,10 @@ def is_authenticated(request: Request):
     # Kiosk mód – vždy autorizován
     if request.cookies.get("kiosk_mode") == "1":
         return True
+    # Pokud není nastaveno žádné heslo, aplikace je přístupná bez přihlášení
+    if not password:
+        return True
     session = request.cookies.get("flights_session")
     expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
-    print(f"Session: {session}, Expected: {expected}")
     return session == expected
 
