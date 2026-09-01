@@ -40,11 +40,23 @@ function renderInfoBox() {
   `;
 }
 
+// --- Konstanty pro převod mezi stopami/metry a výškou globe.gl ---
+// globe.gl používá jako jednotku výšky zlomek poloměru Země
+const FT_TO_M = 0.3048;
+const EARTH_RADIUS_M = 6371000;
+// Letové výšky jsou ve skutečném měřítku na globu minimální,
+// proto je pro vizualizaci zvětšíme, aby byla trasa vidět
+const ALT_VISUAL_SCALE = 40;
+
+function ftToGlobeAlt(ft) {
+  return (ft * FT_TO_M) / EARTH_RADIUS_M * ALT_VISUAL_SCALE;
+}
+
 // --- Skupiny letišť podle regionu dynamicky z CSV ---
 function groupAirportsByRegion(airports) {
     const groups = {};
     for (const airport of airports) {
-      const region = airport.region || 'Jiné';
+      const region = airport.region || t('otherRegion');
       if (!groups[region]) groups[region] = [];
       groups[region].push(airport);
     }
@@ -59,29 +71,50 @@ function groupAirportsByRegion(airports) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   document.documentElement.lang = getLang();
-  window.CESIUM_BASE_URL = '/static/Cesium/';
   document.querySelector('#app').innerHTML = `
-    <div id="cesiumContainer"></div>
+    <div id="globeContainer"></div>
     <div id="sidePanel">
-      <div class="side-panel-header">
-        <h2 style="margin:0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Odyssey - Flights</h2>
-        <div class="side-panel-header-controls">
+      <div class="panel-title-row">
+        <h2 class="panel-title">Cosmic Odyssey</h2>
+        <div class="panel-title-controls">
           ${renderLangSwitcher()}
           <button type="button" id="infoButton" class="info-button" title="${t('infoButtonTitle')}">ℹ️</button>
         </div>
       </div>
-      <div id="routePointsList"></div>
-      <div style="margin: 1em 0;">
-        <label for="flightLevel">${t('flightLevelLabel')}: <span id="flightLevelValue">10000</span> m</label><br>
+      <button id="randomRouteBtn" class="random-route-btn">${t('randomAirportBtn')}</button>
+      <div class="panel-section">
+        <label>${t('routeLabel')}</label>
+        <div id="routePointsList" style="margin-top:0.6em;"></div>
+      </div>
+      <div class="panel-section">
+        <label for="flightLevel">${t('flightLevelLabel')}: <span id="flightLevelValue">10000</span> m</label>
         <input type="range" id="flightLevel" min="1000" max="16000" step="500" value="10000">
       </div>
-      <div id="flightDateRow" style="margin: 1em 0; display: flex; align-items: center; gap: 0.7em; cursor: pointer;">
-        <label for="flightDate" style="margin:0; cursor: pointer;">${t('flightDateLabel')}:</label>
-        <input type="date" id="flightDate" min="2000-01-01" max="2025-02-01" value="2025-01-01" style="cursor: pointer;">
+      <div class="panel-section">
+        <label>${t('flightDateLabel')}</label>
+        <input type="hidden" id="flightDate" value="2025-01-01">
+        <div id="flightDateWidget" class="flight-date-widget">
+          <div class="cal-header">
+            <button type="button" class="cal-nav" id="calPrevYear" aria-label="${t('calPrevYearAria')}">«</button>
+            <button type="button" class="cal-nav" id="calPrev" aria-label="${t('calPrevMonthAria')}">‹</button>
+            <div class="cal-title" id="calTitle"></div>
+            <button type="button" class="cal-nav" id="calNext" aria-label="${t('calNextMonthAria')}">›</button>
+            <button type="button" class="cal-nav" id="calNextYear" aria-label="${t('calNextYearAria')}">»</button>
+          </div>
+          <div class="cal-weekdays">
+            ${t('weekdays').map(d => `<span>${d}</span>`).join('')}
+          </div>
+          <div class="cal-days" id="calDays"></div>
+          <div class="cal-year-shortcuts" id="calYearShortcuts"></div>
+        </div>
       </div>
-      <button id="resetView">${t('resetView')}</button>
-      <div id="doseResult" style="margin-top: 2em; font-weight: bold, color: #ffe066;"></div>
-      <pre id="flightProfileDebug" style="margin-top:1em; max-height:200px; overflow:auto; background:#222; color:#ffe066; font-size:0.9em; padding:0.5em; border-radius:4px;"></pre>
+      <button id="calculateBtn" class="calculate-btn">${t('calculateBtn')}</button>
+      <div id="doseResult"></div>
+      <div id="historyPanel" class="history-panel"></div>
+      <pre id="flightProfileDebug" style="display:none;"></pre>
+      <div class="panel-logo">
+        <img src="/static/logo.png" alt="${t('logoAlt')}" />
+      </div>
     </div>
     ${renderInfoBox()}
   `;
@@ -106,28 +139,71 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !infoBoxOverlay.hidden) closeInfoBox();
   });
-  const resp = await fetch('/ion_token');
-  if (!resp.ok) throw new Error('Nelze získat Cesium ion token');
-  const data = await resp.json();
-  const apiKey = data.ion_token;
 
-  Cesium.Ion.defaultAccessToken = apiKey;
+  // --- Inicializace globe.gl ---
+  const globeContainer = document.getElementById('globeContainer');
+  // Denní textura z NASA Blue Marble (5400x2700) hostovaná lokálně
+  const globe = Globe()(globeContainer)
+    .globeImageUrl('/static/textures/earth-day.jpg')
+    .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+    .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+    .atmosphereColor('#9cc6ff')
+    .atmosphereAltitude(0.2)
+    .showGraticules(false)
+    .width(globeContainer.clientWidth)
+    .height(globeContainer.clientHeight);
 
-  const viewer = new Viewer('cesiumContainer', {
-    animation: false,
-    timeline: false,
-    baseLayerPicker: false,
-    fullscreenButton: false,
-    geocoder: false,
-    homeButton: false,
-    infoBox: false,
-    sceneModePicker: false,
-    selectionIndicator: false,
-    navigationHelpButton: true,
-    navigationInstructionsInitiallyVisible: true,
-    vrButton: false,
-    projectionPicker: false
+  // Vrstva bodů trasy (letiště / vlastní body)
+  globe
+    .pointsData([])
+    .pointLat('lat')
+    .pointLng('lon')
+    .pointColor('color')
+    .pointAltitude(0.005)
+    .pointRadius(0.35)
+    .pointResolution(8)
+    .pointsMerge(false);
+
+  // Vrstva popisků bodů trasy
+  globe
+    .labelsData([])
+    .labelLat('lat')
+    .labelLng('lon')
+    .labelText('label')
+    .labelSize(0.55)
+    .labelDotRadius(0)
+    // Teple žlutá je dobře čitelná nad kontinenty i oceány
+    .labelColor(() => '#f0c040')
+    .labelAltitude(0.012)
+    .labelResolution(2);
+
+  // Vrstva spojnice (letový profil se stoupáním a klesáním)
+  globe
+    .pathsData([])
+    .pathPoints('coords')
+    .pathPointLat(p => p[0])
+    .pathPointLng(p => p[1])
+    .pathPointAlt(p => p[2])
+    .pathColor(() => ['rgba(240, 192, 64, 0.2)', 'rgba(240, 192, 64, 0.95)'])
+    .pathStroke(2.5)
+    .pathTransitionDuration(600)
+    // Animované čárky dávají vizuální indikaci směru letu
+    .pathDashLength(0.25)
+    .pathDashGap(0.12)
+    .pathDashAnimateTime(6000);
+
+  // Přizpůsobení velikosti okna
+  window.addEventListener('resize', () => {
+    globe.width(globeContainer.clientWidth);
+    globe.height(globeContainer.clientHeight);
   });
+
+  // Jemné doladění ovládání kamery
+  const controls = globe.controls();
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.1;
+  controls.rotateSpeed = 0.5;
+  controls.zoomSpeed = 0.8;
 
   const airports = await fetchAirports();
   const airportGroups = groupAirportsByRegion(airports);
@@ -139,16 +215,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Funkce pro povolení/zakázání vstupů během výpočtu
   function setInputsDisabled(disabled) {
     flightLevelInput.disabled = disabled;
-    flightDateInput.disabled = disabled; // Zablokovat volbu data letu během výpočtu
-    // Zakázat všechny dropdowny a tlačítka v seznamu bodů
+    flightDateInput.disabled = disabled;
+    if (flightDateWidget) flightDateWidget.classList.toggle('disabled', disabled);
     document.querySelectorAll('.route-airport-select').forEach(el => el.disabled = disabled);
     document.querySelectorAll('.add-btn, .remove-btn, .flag-btn').forEach(el => el.disabled = disabled);
-    // Tlačítko restartovat pohled zůstává vždy povolené
-    document.getElementById('resetView').disabled = false;
+    const randomBtn = document.getElementById('randomRouteBtn');
+    if (randomBtn) randomBtn.disabled = disabled;
+    const calcBtn = document.getElementById('calculateBtn');
+    if (calcBtn) calcBtn.disabled = disabled;
   }
 
   // --- Nový stav: seznam bodů trasy (minimálně 2) ---
   let routePoints = [0, 1]; // výchozí: první dvě letiště
+  // Vlastní (ručně vybrané) body, indexované podle pozice v routePoints
+  // Mapa: index pozice -> { lat, lon }
+  const customPoints = {};
 
   function renderRoutePointsList() {
     const listDiv = document.getElementById('routePointsList');
@@ -181,20 +262,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       select.value = routePoints[i];
       select.onchange = (e) => {
-        // Pokud byl na této pozici vlastní bod (marker), odstraň ho z mapy
-        if (routePoints[i] < 0 && window['marker'+i]) {
-          viewer.entities.remove(window['marker'+i]);
-          delete window['marker'+i];
+        // Pokud byl na této pozici vlastní bod, odstraň ho
+        if (routePoints[i] < 0 && customPoints[i]) {
+          delete customPoints[i];
         }
         routePoints[i] = parseInt(e.target.value, 10);
         handlePointsChanged();
         renderRoutePointsList();
       };
-      // --- Přidáno: prodloužení timeoutu při otevření dropdownu ---
-      select.addEventListener('focus', () => {
-        scheduleCalculation(30000)
-      });
-      
+
       pointBox.appendChild(select);
 
       // Vlaječka (vlastní bod) za každým dropdownem
@@ -204,12 +280,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       flagBtn.innerText = '🏳️';
       flagBtn.onclick = () => {
         enablePickPoint(({lat, lon}) => {
-          if (window['marker'+i]) viewer.entities.remove(window['marker'+i]);
-          window['marker'+i] = viewer.entities.add({
-            position: Cartesian3.fromDegrees(lon, lat, 0),
-            point: { pixelSize: 12, color: Color.YELLOW },
-            label: { text: t('customPointLabel'), font: '16px sans-serif', pixelOffset: new Cartesian2(0, -20) }
-          });
+          customPoints[i] = { lat, lon };
           routePoints[i] = -1000 - i; // Speciální index pro vlastní bod
           handlePointsChanged();
           renderRoutePointsList();
@@ -225,6 +296,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         removeBtn.innerText = '✕';
         removeBtn.onclick = () => {
           routePoints.splice(i, 1);
+          // Přeindexovat customPoints po odebrání
+          reindexCustomPointsAfterRemove(i);
           handlePointsChanged();
           renderRoutePointsList();
         };
@@ -242,6 +315,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         addBtn.onclick = () => {
           // Nový bod bude kopie předchozího (nebo první letiště)
           routePoints.splice(i + 1, 0, routePoints[i]);
+          // Přeindexovat customPoints po vložení
+          reindexCustomPointsAfterInsert(i + 1);
           handlePointsChanged();
           renderRoutePointsList();
         };
@@ -252,10 +327,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderRouteMarkers();
   }
 
+  // Pomocné funkce pro udržení konzistence customPoints při změně seznamu
+  function reindexCustomPointsAfterInsert(insertedAt) {
+    const newMap = {};
+    for (const k of Object.keys(customPoints)) {
+      const idx = parseInt(k, 10);
+      newMap[idx >= insertedAt ? idx + 1 : idx] = customPoints[k];
+    }
+    for (const k of Object.keys(customPoints)) delete customPoints[k];
+    Object.assign(customPoints, newMap);
+  }
+  function reindexCustomPointsAfterRemove(removedAt) {
+    const newMap = {};
+    for (const k of Object.keys(customPoints)) {
+      const idx = parseInt(k, 10);
+      if (idx === removedAt) continue;
+      newMap[idx > removedAt ? idx - 1 : idx] = customPoints[k];
+    }
+    for (const k of Object.keys(customPoints)) delete customPoints[k];
+    Object.assign(customPoints, newMap);
+  }
+
   // --- Panel: seznam bodů trasy ---
   const sidePanel = document.getElementById('sidePanel');
-  // Zvětšení pravého panelu na 480px
-  sidePanel.style.width = '480px';
   const routeListDiv = document.createElement('div');
   routeListDiv.id = 'routePointsList';
   routeListDiv.style.margin = '1em 0';
@@ -327,15 +421,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const idx = routePoints[i];
     if (idx >= 0) {
       return airports[idx];
-    } else if (window['marker'+i]) {
-      const pos = window['marker'+i].position.getValue(viewer.clock.currentTime);
-      if (pos) {
-        const carto = Cartographic.fromCartesian(pos);
-        return {
-          lat: CesiumMath.toDegrees(carto.latitude),
-          lon: CesiumMath.toDegrees(carto.longitude)
-        };
-      }
+    } else if (customPoints[i]) {
+      return { lat: customPoints[i].lat, lon: customPoints[i].lon };
     }
     return undefined;
   }
@@ -371,6 +458,92 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let lastCalculationTimeout = null;
 
+  // --- Historie výpočtů ---
+  let calculationHistory = (() => {
+    try { return JSON.parse(localStorage.getItem('calcHistory') || '[]'); } catch(e) { return []; }
+  })();
+
+  function getShortName(name) {
+    const m = name && name.match(/\((\w{2,4})\)/);
+    return m ? m[1] : (name ? name.slice(0, 4) : '?');
+  }
+
+  function saveToHistory(dose, date) {
+    const fromIdx = routePoints[0];
+    const toIdx = routePoints[routePoints.length - 1];
+    const fromName = fromIdx >= 0 ? (airports[fromIdx]?.name || '') : t('shortPointLabel');
+    const toName = toIdx >= 0 ? (airports[toIdx]?.name || '') : t('shortPointLabel');
+    const entry = {
+      dose,
+      from: getShortName(fromName),
+      to: getShortName(toName),
+      date: toISODate(date),
+      flightLevel,
+      routePoints: [...routePoints],
+      customPoints: JSON.parse(JSON.stringify(customPoints))
+    };
+    calculationHistory.push(entry);
+    if (calculationHistory.length > 10) calculationHistory.shift();
+    try { localStorage.setItem('calcHistory', JSON.stringify(calculationHistory)); } catch(e) {}
+  }
+
+  function renderHistory() {
+    const panel = document.getElementById('historyPanel');
+    if (!panel) return;
+    if (calculationHistory.length === 0) { panel.innerHTML = ''; return; }
+    const maxDose = Math.max(...calculationHistory.map(e => e.dose), 0.01);
+    const BAR_MAX = 56;
+    const cols = calculationHistory.map((e, i) => {
+      const barH = Math.max(3, Math.round((e.dose / maxDose) * BAR_MAX));
+      const d = parseISODate(e.date);
+      const yymm = `${String(d.getFullYear()).slice(2)}/${String(d.getMonth()+1).padStart(2,'0')}`;
+      const flStr = Math.round(e.flightLevel / 100) * 100;
+      return `<div class="hcol${i===calculationHistory.length-1?' hcol-active':''}" data-idx="${i}">
+        <div class="hbar-wrap"><div class="hbar" style="height:${barH}px"></div></div>
+        <div class="hval hdose">${e.dose.toFixed(1)}</div>
+        <div class="hval">${e.from}</div>
+        <div class="hval">${e.to}</div>
+        <div class="hval">${yymm}</div>
+        <div class="hval">${flStr}</div>
+      </div>`;
+    }).join('');
+    panel.innerHTML = `<div class="history-outer">
+      <div class="history-row-labels">
+        <div class="hrl-bar-space"></div>
+        <div class="hrl">${t('historyDoseLabel')}</div>
+        <div class="hrl">${t('historyFromLabel')}</div>
+        <div class="hrl">${t('historyToLabel')}</div>
+        <div class="hrl">${t('historyDateLabel')}</div>
+        <div class="hrl">${t('historyFlLabel')}</div>
+      </div>
+      <div class="history-cols">${cols}</div>
+    </div>`;
+    panel.querySelectorAll('.hcol').forEach(col => {
+      col.addEventListener('click', () => {
+        const idx = parseInt(col.dataset.idx, 10);
+        restoreFromHistory(calculationHistory[idx]);
+      });
+    });
+  }
+
+  async function restoreFromHistory(entry) {
+    routePoints = [...entry.routePoints];
+    for (const k of Object.keys(customPoints)) delete customPoints[k];
+    Object.assign(customPoints, JSON.parse(JSON.stringify(entry.customPoints)));
+    flightLevel = entry.flightLevel;
+    flightLevelInput.value = flightLevel;
+    flightLevelValue.textContent = flightLevel;
+    const d = parseISODate(entry.date);
+    selectedDate = d;
+    viewYear = d.getFullYear();
+    viewMonth = d.getMonth();
+    flightDateInput.value = entry.date;
+    renderCalendar();
+    renderRoutePointsList();
+    handlePointsChanged();
+    await runCalculation();
+  }
+
 function pickRandomAirports() {
   if (!airports || airports.length < 2) return [0, 1];
   let idx1 = 0; // První letiště vždy první v seznamu
@@ -381,78 +554,81 @@ function pickRandomAirports() {
   return [idx1, idx2];
 }
 
-function resetRouteToRandomAirports() {
-  // Odstranit všechny vlastní body z mapy
-  for (let i = 0; i < routePoints.length; i++) {
-    if (routePoints[i] < 0 && window['marker'+i]) {
-      viewer.entities.remove(window['marker'+i]);
-      delete window['marker'+i];
-    }
-  }
+async function resetRouteToRandomAirports() {
+  for (const k of Object.keys(customPoints)) delete customPoints[k];
   routePoints = pickRandomAirports();
   renderRoutePointsList();
   handlePointsChanged();
-  resetView(); // Po restartu aktualizovat pohled na trasu
+  await runCalculation();
 }
 
 function resetInactivityTimeout() {
   if (lastCalculationTimeout) clearTimeout(lastCalculationTimeout);
   lastCalculationTimeout = setTimeout(() => {
     resetRouteToRandomAirports();
-  }, 2*60* 1000); // 5 minut
+  }, 2*60* 1000); // 2 minuty
 }
 
-// --- Hlavní handler změny bodů ---
-async function onPointsChanged() {
-  // 1. Vygeneruj a ulož flightProfile
+// --- Výpočet dávky (voláno tlačítkem Spočítat nebo po resetu) ---
+async function runCalculation() {
   currentFlightProfile = generateFlightProfile();
   showFlightProfileDebug(currentFlightProfile);
   if (!currentFlightProfile || currentFlightProfile.length < 2) return;
-  // 2. Výpočet dávky
   showDoseLoading();
   setInputsDisabled(true);
-  renderRouteMarkers();
-  updatePolyline();
   let curDate = new Date(document.getElementById('flightDate').value);
   const dose = await estimateDoseDetailed(currentFlightProfile, curDate);
   setInputsDisabled(false);
-  // Výstup: Odhad dávky: XXuSv\nOdhadovaná doba letu: YY min
-  let totalTime = 0;
-  if (currentFlightProfile && currentFlightProfile.length > 0) {
-    totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min;
-  }
-  // Převod na hodiny a minuty
+  let totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min;
   let hours = Math.floor(totalTime / 60);
   let minutes = Math.round(totalTime % 60);
-  let timeStr = hours > 0 ? `${hours} ${t('hoursShort')} ${minutes} ${t('minutesShort')}` : `${minutes} ${t('minutesShort')}`;
-  doseResult.innerHTML  = `${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv <br> ${t('flightTimePrefix')}: ${timeStr}`;
-  // 3. Vykreslení trasy
-  resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
+  let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+  const distanceKm = computeTotalDistanceKm();
+  const distanceStr = `${Math.round(distanceKm)} km`;
+  doseResult.innerHTML = `${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv <br> ${t('flightTimePrefix')}: ${timeStr} <br> ${t('distancePrefix')}: ${distanceStr}`;
+  saveToHistory(dose, curDate);
+  renderHistory();
+  resetInactivityTimeout();
 }
 
-  // --- updatePolyline používá pouze currentFlightProfile ---
-  function updatePolyline() {
-    if (polylineEntity) viewer.entities.remove(polylineEntity);
-    if (!currentFlightProfile || currentFlightProfile.length < 2) return;
-    let positions = [];
-    for (let i = 0; i < currentFlightProfile.length; i++) {
-      const p = currentFlightProfile[i];
-      if (typeof p.lat === 'number' && typeof p.lon === 'number' && !isNaN(p.lat) && !isNaN(p.lon)) {
-        positions.push(Cartesian3.fromDegrees(p.lon, p.lat, p.alt_ft / 3.28084));
-      }
+  // --- Výpočet celkové přeletěné vzdálenosti (ortodroma mezi sousedními body) ---
+  function computeTotalDistanceKm() {
+    if (routePoints.length < 2) return 0;
+    const R = 6371; // km
+    let total = 0;
+    for (let i = 0; i < routePoints.length - 1; i++) {
+      const a = getRoutePoint(i);
+      const b = getRoutePoint(i + 1);
+      if (!a || !b) continue;
+      const lat1 = a.lat * Math.PI / 180;
+      const lat2 = b.lat * Math.PI / 180;
+      const dLat = (b.lat - a.lat) * Math.PI / 180;
+      const dLon = (b.lon - a.lon) * Math.PI / 180;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+      total += 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
     }
-    if (positions.length < 2) return;
-    polylineEntity = viewer.entities.add({
-      polyline: {
-        positions,
-        width: 4,
-        material: Color.YELLOW,
-        clampToGround: false
-      }
-    });
+    return total;
   }
 
-  let polylineEntity = null;
+  // --- Aktualizace vrstvy letové trasy v globe.gl ---
+  function updatePolyline() {
+    if (!currentFlightProfile || currentFlightProfile.length < 2) {
+      globe.pathsData([]);
+      return;
+    }
+    const coords = [];
+    for (const p of currentFlightProfile) {
+      if (typeof p.lat === 'number' && typeof p.lon === 'number' && !isNaN(p.lat) && !isNaN(p.lon)) {
+        coords.push([p.lat, p.lon, ftToGlobeAlt(p.alt_ft)]);
+      }
+    }
+    if (coords.length < 2) {
+      globe.pathsData([]);
+      return;
+    }
+    globe.pathsData([{ coords }]);
+  }
+
   let flightLevel = 10000;
   const flightLevelInput = document.getElementById('flightLevel');
   const flightLevelValue = document.getElementById('flightLevelValue');
@@ -464,83 +640,179 @@ async function onPointsChanged() {
   flightLevelInput.addEventListener('change', () => {
     flightLevel = parseInt(flightLevelInput.value, 10);
     flightLevelValue.textContent = flightLevel;
-    handlePointsChanged(); // Výpočet až po puštění slideru
+    handlePointsChanged();
   });
 
-  // --- Otevření výběru datumu při kliknutí kamkoliv na řádek ---
-  const flightDateRow = document.getElementById('flightDateRow');
+  // --- Vlastní kalendář v panelu (místo nativního date inputu) ---
   const flightDateInput = document.getElementById('flightDate');
-  if (flightDateRow && flightDateInput) {
-    flightDateRow.addEventListener('click', (e) => {
-      // Zabránit dvojímu otevření při kliknutí přímo na input
-      if (e.target !== flightDateInput) {
-        flightDateInput.focus();
-        flightDateInput.click();
-        // Pokus o otevření panelu kalendáře i na dotykových zařízeních
-        if (typeof flightDateInput.showPicker === 'function') {
-          flightDateInput.showPicker();
-        }
-      }
-    });
-    // Zachovat i původní chování pro změnu datumu
-    flightDateInput.addEventListener('input', () => {
-      handlePointsChanged();
-    });
-    // --- Nově: vždy otevřít picker při kliknutí na input ---
-    flightDateInput.addEventListener('click', (e) => {
-      if (typeof flightDateInput.showPicker === 'function') {
-        flightDateInput.showPicker();
-      }
-    });
-    // --- Nově: otevřít picker i při focusu (pro dotyková zařízení) ---
-    flightDateInput.addEventListener('focus', (e) => {
-      if (typeof flightDateInput.showPicker === 'function') {
-        flightDateInput.showPicker();
-      }
-    });
+  const flightDateWidget = document.getElementById('flightDateWidget');
+  const calTitle = document.getElementById('calTitle');
+  const calDays = document.getElementById('calDays');
+  const calPrev = document.getElementById('calPrev');
+  const calNext = document.getElementById('calNext');
+  const calPrevYear = document.getElementById('calPrevYear');
+  const calNextYear = document.getElementById('calNextYear');
+  const calYearShortcuts = document.getElementById('calYearShortcuts');
+
+  // Zkratky na 1.1. vybraných letů
+  const YEAR_SHORTCUTS = [2001, 2009, 2014, 2020, 2025];
+
+  const CAL_MIN = new Date(2000, 0, 1);
+  const CAL_MAX = new Date(2025, 1, 1);
+  const CAL_MONTH_NAMES = t('monthNames');
+
+  function parseISODate(str) {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function toISODate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear()
+      && a.getMonth() === b.getMonth()
+      && a.getDate() === b.getDate();
   }
 
-  // --- Debounce pro změny v UI (dropdown, slider, vlastní bod) ---
-  let debounceTimeout = null;
-  let isCalculating = false;
+  let selectedDate = parseISODate(flightDateInput.value || '2025-01-01');
+  let viewYear = selectedDate.getFullYear();
+  let viewMonth = selectedDate.getMonth();
 
-  function scheduleCalculation(timeoutMs = 2000) {
-    if (debounceTimeout) clearTimeout(debounceTimeout);
-    // Ihned po změně trasy zobrazit animaci jako při výpočtu dávky
-    doseResult.innerHTML = '<span class="loader"></span>';
+  // Vykreslení tlačítek-zkratek pod kalendářem (1.1. vybraných letů)
+  function renderYearShortcuts() {
+    calYearShortcuts.innerHTML = '';
+    for (const y of YEAR_SHORTCUTS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cal-year-btn';
+      btn.textContent = String(y);
+      const target = new Date(y, 0, 1);
+      // Zakázat zkratky mimo povolený rozsah kalendáře
+      if (target < CAL_MIN || target > CAL_MAX) {
+        btn.disabled = true;
+      }
+      if (sameDay(target, selectedDate)) {
+        btn.classList.add('cal-year-btn-selected');
+      }
+      btn.addEventListener('click', () => {
+        selectedDate = target;
+        viewYear = y;
+        viewMonth = 0;
+        flightDateInput.value = toISODate(target);
+        renderCalendar();
+        handlePointsChanged();
+      });
+      calYearShortcuts.appendChild(btn);
+    }
+  }
+
+  function renderCalendar() {
+    calTitle.textContent = `${CAL_MONTH_NAMES[viewMonth]} ${viewYear}`;
+    calDays.innerHTML = '';
+    const firstOfMonth = new Date(viewYear, viewMonth, 1);
+    // Týden začíná pondělím (JS: 0 = neděle)
+    let startDay = firstOfMonth.getDay() - 1;
+    if (startDay < 0) startDay = 6;
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    for (let i = 0; i < 42; i++) {
+      const dayNum = i - startDay + 1;
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cal-day';
+      if (dayNum < 1 || dayNum > daysInMonth) {
+        cell.classList.add('cal-day-empty');
+        cell.disabled = true;
+        cell.textContent = '';
+      } else {
+        const cellDate = new Date(viewYear, viewMonth, dayNum);
+        cell.textContent = String(dayNum);
+        if (cellDate < CAL_MIN || cellDate > CAL_MAX) {
+          cell.classList.add('cal-day-outside');
+          cell.disabled = true;
+        }
+        if (sameDay(cellDate, selectedDate)) {
+          cell.classList.add('cal-day-selected');
+        }
+        cell.addEventListener('click', () => {
+          selectedDate = cellDate;
+          flightDateInput.value = toISODate(cellDate);
+          renderCalendar();
+          handlePointsChanged();
+        });
+      }
+      calDays.appendChild(cell);
+    }
+    // Zakázat navigaci mimo povolený rozsah
+    const lastDayPrev = new Date(viewYear, viewMonth, 0);
+    calPrev.disabled = lastDayPrev < CAL_MIN;
+    const firstDayNext = new Date(viewYear, viewMonth + 1, 1);
+    calNext.disabled = firstDayNext > CAL_MAX;
+    // Skok o rok dozadu/dopředu: zakázat, pokud už není ani jeden měsíc v povoleném rozsahu
+    const lastDayPrevYear = new Date(viewYear - 1, viewMonth + 1, 0);
+    calPrevYear.disabled = lastDayPrevYear < CAL_MIN;
+    const firstDayNextYear = new Date(viewYear + 1, viewMonth, 1);
+    calNextYear.disabled = firstDayNextYear > CAL_MAX;
+    // Aktualizovat zvýraznění aktivní zkratky podle vybraného data
+    renderYearShortcuts();
+  }
+
+  // Omezení zobrazeného měsíce do povoleného rozsahu
+  function clampViewToRange() {
+    const firstOfView = new Date(viewYear, viewMonth, 1);
+    const lastOfView = new Date(viewYear, viewMonth + 1, 0);
+    if (lastOfView < CAL_MIN) {
+      viewYear = CAL_MIN.getFullYear();
+      viewMonth = CAL_MIN.getMonth();
+    } else if (firstOfView > CAL_MAX) {
+      viewYear = CAL_MAX.getFullYear();
+      viewMonth = CAL_MAX.getMonth();
+    }
+  }
+
+  calPrev.addEventListener('click', () => {
+    if (viewMonth === 0) { viewMonth = 11; viewYear -= 1; }
+    else { viewMonth -= 1; }
+    renderCalendar();
+  });
+  calNext.addEventListener('click', () => {
+    if (viewMonth === 11) { viewMonth = 0; viewYear += 1; }
+    else { viewMonth += 1; }
+    renderCalendar();
+  });
+  calPrevYear.addEventListener('click', () => {
+    viewYear -= 1;
+    clampViewToRange();
+    renderCalendar();
+  });
+  calNextYear.addEventListener('click', () => {
+    viewYear += 1;
+    clampViewToRange();
+    renderCalendar();
+  });
+
+  renderCalendar();
+
+  // --- Vizuální aktualizace trasy (bez výpočtu dávky) ---
+  function handlePointsChanged() {
     currentFlightProfile = generateFlightProfile();
     showFlightProfileDebug(currentFlightProfile);
     renderRouteMarkers();
     updatePolyline();
-    resetView(); // Přidáno: po začátku výpočtu restartovat pohled
-    debounceTimeout = setTimeout(() => {
-      setInputsDisabled(true); // Zakázat ovládání těsně před výpočtem
-      isCalculating = true;
-      onPointsChanged().finally(() => {
-        setInputsDisabled(false);
-        isCalculating = false;
-      });
-    }, timeoutMs);
+    resetView();
+    doseResult.innerHTML = `<span class="dose-hint">${t('pressCalculateHint')}</span>`;
   }
-
-  // --- Úprava handlerů pro všechny UI vstupy ---
-  function handlePointsChanged() {
-    scheduleCalculation(2000);
-  }
-
-  // Dropdowny a slider už volají handlePointsChanged, není třeba měnit jejich onChange/onInput
-  // Funkce enablePickPoint musí také volat handlePointsChanged až po výběru bodu
-  // (již je zajištěno ve flagBtn.onclick)
 
   // Výchozí pozice pro zobrazení celé zeměkoule
   const globeLon = 14.26; // Praha, ale není podstatné, při velké výšce je vidět celá Země
   const globeLat = 50.100833;
-  const globeHeight = 20000000; // větší výška pro celý glóbus
 
   function resetView() {
-    // Pokud existuje polylineEntity (trasa), plynule na ni přeletět
-    if (polylineEntity) {
-      flyToPolyline();
+    // Pokud existuje vykreslená trasa, plynule na ni přeletět
+    if (currentFlightProfile && currentFlightProfile.length >= 2) {
+      flyToRoute();
       return;
     }
     // Dynamicky posunout střed kamery podle šířky pravého panelu
@@ -550,88 +822,103 @@ async function onPointsChanged() {
     // Poměr panelu vůči oknu (0..1)
     const panelFrac = Math.min(panelWidth / winWidth, 0.5); // max 50% ochrana
     // Výchozí střed (Praha)
-    let centerLon = 14.26;
-    let centerLat = 50.100833;
-    const globeHeight = 20000000;
-    // Při velké výšce je 360° ~ šířka okna, takže posun v deg = 180° * panelFrac
-    // (při 50% panelu posuneme o 90°)
+    let centerLon = globeLon;
+    let centerLat = globeLat;
+    // Při pohledu z velké výšky posuneme střed doleva úměrně šířce panelu
     centerLon -= 180 * panelFrac;
-    viewer.camera.flyTo({
-      destination: Cartesian3.fromDegrees(centerLon, centerLat, globeHeight),
-      orientation: {
-        heading: 0.0,
-        pitch: -1.5,
-        roll: 0.0
-      },
-      duration: 2.5
-    });
+    globe.pointOfView({ lat: centerLat, lng: centerLon, altitude: 2.5 }, 2500);
   }
 
-  document.getElementById('resetView').addEventListener('click', resetView);
+  // Plynulý přelet na vykreslenou trasu
+  function flyToRoute() {
+    if (!currentFlightProfile || currentFlightProfile.length < 2) return;
+    // Bounding box trasy (zvládne i přechod přes antimeridián)
+    let minLat = Infinity, maxLat = -Infinity;
+    const lons = [];
+    for (const p of currentFlightProfile) {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      lons.push(p.lon);
+    }
+    // Výpočet těžiště lon jako průměr vektorů na jednotkové kružnici
+    let sx = 0, sy = 0;
+    for (const lon of lons) {
+      const r = lon * Math.PI / 180;
+      sx += Math.cos(r);
+      sy += Math.sin(r);
+    }
+    const centerLon = Math.atan2(sy / lons.length, sx / lons.length) * 180 / Math.PI;
+    const centerLat = (minLat + maxLat) / 2;
+    // Maximální úhlový rozsah trasy
+    let maxDelta = 0;
+    for (const lon of lons) {
+      let d = lon - centerLon;
+      while (d > 180) d -= 360;
+      while (d < -180) d += 360;
+      maxDelta = Math.max(maxDelta, Math.abs(d));
+    }
+    const latDelta = (maxLat - minLat);
+    const span = Math.max(latDelta, maxDelta * 2);
+    // Empirický vztah mezi rozsahem a výškou kamery
+    const altitude = Math.max(0.6, Math.min(2.5, span / 50 + 0.6));
+    globe.pointOfView({ lat: centerLat, lng: centerLon, altitude }, 2500);
+  }
+
+  document.getElementById('randomRouteBtn').addEventListener('click', () => {
+    resetRouteToRandomAirports();
+  });
 
   // Po načtení rovnou nastav výchozí pohled
   resetView();
 
   // Funkce pro výběr vlastního bodu kliknutím na globus
+  // Používá jednorázový onGlobeClick handler globe.gl
   function enablePickPoint(callback) {
-    const handler = new ScreenSpaceEventHandler(viewer.scene.canvas);
-    handler.setInputAction(function(click) {
-      const cartesian = viewer.scene.pickPosition(click.position);
-      if (cartesian) {
-        const carto = Cartographic.fromCartesian(cartesian);
-        const lon = CesiumMath.toDegrees(carto.longitude);
-        const lat = CesiumMath.toDegrees(carto.latitude);
-        callback({lat, lon});
-      }
-      handler.destroy();
-    }, ScreenSpaceEventType.LEFT_CLICK);
+    const prevCursor = globeContainer.style.cursor;
+    globeContainer.style.cursor = 'crosshair';
+    globe.onGlobeClick(({ lat, lng }) => {
+      // Odregistrovat handler
+      globe.onGlobeClick(null);
+      globeContainer.style.cursor = prevCursor;
+      callback({ lat, lon: lng });
+    });
   }
 
-  // Funkce pro plynulý přelet na trasu
-  function flyToPolyline() {
-    if (polylineEntity) {
-      viewer.flyTo(polylineEntity, {
-        offset: new HeadingPitchRange(0, -1.2, 0),
-        duration: 2.5 // plynulý přechod (v sekundách)
-      });
-    }
-  }
+  // Tlačítko Spočítat
+  document.getElementById('calculateBtn').addEventListener('click', () => {
+    runCalculation();
+  });
 
-  // Počáteční vykreslení spojnice
+  // Počáteční vykreslení trasy a výpočet
   handlePointsChanged();
+  renderHistory();
+  runCalculation();
 
   function renderRouteMarkers() {
-    // Odstranit všechny předchozí markery
-    if (window.routeMarkers && Array.isArray(window.routeMarkers)) {
-      for (const m of window.routeMarkers) {
-        if (m) viewer.entities.remove(m);
-      }
-    }
-    window.routeMarkers = [];
-    // Vykreslit nové markery podle routePoints
+    const points = [];
+    const labels = [];
     for (let i = 0; i < routePoints.length; i++) {
       let label = '';
-      let color = Color.RED;
-      if (i === routePoints.length - 1) color = Color.BLUE;
-      else if (i > 0) color = Color.ORANGE;
-      let pos;
-      if (routePoints[i] < 0 && window['marker'+i]) {
+      let color = '#ff5050';
+      if (i === routePoints.length - 1) color = '#4aa8ff';
+      else if (i > 0) color = '#f0a040';
+      let lat, lon;
+      if (routePoints[i] < 0 && customPoints[i]) {
         label = t('customPointLabel');
-        pos = window['marker'+i].position.getValue(viewer.clock.currentTime);
-        if (!pos) continue; // Ochrana: vlastní bod nemá pozici
+        lat = customPoints[i].lat;
+        lon = customPoints[i].lon;
       } else {
         const airport = airports[routePoints[i]];
         if (!airport) continue; // Ochrana: letiště není definováno
         label = airport.name;
-        pos = Cartesian3.fromDegrees(airport.lon, airport.lat, 0);
+        lat = airport.lat;
+        lon = airport.lon;
       }
-      const marker = viewer.entities.add({
-        position: pos,
-        point: { pixelSize: 12, color },
-        label: { text: label, font: '16px sans-serif', pixelOffset: new Cartesian2(0, -20) }
-      });
-      window.routeMarkers.push(marker);
+      points.push({ lat, lon, color, label });
+      labels.push({ lat, lon, label });
     }
+    globe.pointsData(points);
+    globe.labelsData(labels);
   }
 
   // Vždy po změně trasy volat renderRouteMarkers
@@ -671,17 +958,6 @@ Doplnit do style.css:
 }
 */
 
-// --- Cesium symboly z globalního objektu (při načítání z CDN) ---
-const Viewer = window.Cesium.Viewer;
-const Cartesian3 = window.Cesium.Cartesian3;
-const Color = window.Cesium.Color;
-const Cartographic = window.Cesium.Cartographic;
-const CesiumMath = window.Cesium.Math;
-const ScreenSpaceEventHandler = window.Cesium.ScreenSpaceEventHandler;
-const ScreenSpaceEventType = window.Cesium.ScreenSpaceEventType;
-const HeadingPitchRange = window.Cesium.HeadingPitchRange;
-const Cartesian2 = window.Cesium.Cartesian2;
-
 // --- Kontrola přihlášení a zobrazení login formuláře ---
 async function checkAuthAndShowApp() {
   const resp = await fetch('/api/is_authenticated');
@@ -696,14 +972,20 @@ async function checkAuthAndShowApp() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  // V kiosk módu přeskočit login
+  const isKiosk = window.location.pathname === '/kiosk';
+  if (isKiosk) {
+    document.getElementById('app').style.display = '';
+    return;
+  }
   // Přidat login panel do DOMu
   const loginHtml = `
-    <div id="loginPanel" style="display:none; max-width:400px; margin:2em auto; padding:2em; background:#222; border-radius:8px; box-shadow:0 2px 8px #0008;">
-      <h2 style="color:#ffe066;">${t('loginTitle')}</h2>
+    <div id="loginPanel" style="display:none;">
+      <h2>${t('loginTitle')}</h2>
       <form id="loginForm">
-        <input type="password" id="loginPassword" placeholder="${t('loginPasswordPlaceholder')}" style="width:100%;padding:0.5em;margin-bottom:1em;" autocomplete="current-password">
-        <button type="submit" style="width:100%;padding:0.7em;">${t('loginButton')}</button>
-        <div id="loginError" style="color:#ff6666;margin-top:1em;"></div>
+        <input type="password" id="loginPassword" placeholder="${t('loginPasswordPlaceholder')}" autocomplete="current-password">
+        <button type="submit">${t('loginButton')}</button>
+        <div id="loginError"></div>
       </form>
     </div>
   `;
