@@ -42,6 +42,28 @@ docker compose down
 
 **Poznámka:** Soubor `.env` je v `.gitignore`, tj. se necommitne. Vzor najdete v `example.env`.
 
+### Spuštění pomocí předpřipraveného image z GHCR (bez lokálního buildu)
+
+Image se automaticky sestavuje a publikuje na GitHub Container Registry při každém push do `master` (viz `.github/workflows/docker-publish.yml`). Díky tomu není potřeba nic lokálně buildit.
+
+1. Zkopírujte vzorový `.env` soubor a vyplňte své hodnoty:
+```bash
+cp example.env .env
+```
+
+2. Stáhněte a spusťte kontejner:
+```bash
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+3. Přistupte k aplikaci na [http://localhost:8000](http://localhost:8000)
+
+4. Zastavení kontejneru:
+```bash
+docker compose -f docker-compose.ghcr.yml down
+```
+
 ### Spuštění s Podmanem (doporučeno)
 
 1. Sestavte image:
