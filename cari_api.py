@@ -271,9 +271,9 @@ def login(request: Request, data: dict = Body(...)):
         retry_after = int(LOGIN_RATE_LIMIT_SECONDS - (now - last_login_attempt))
         return JSONResponse({"success": False, "error": f"Příliš časté pokusy o přihlášení. Zkuste znovu za {retry_after} s."}, status_code=429)
     last_login_attempt = now
-    password = data.get("password", "")
-    expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
-    if password == password:
+    input_password = data.get("password", "")
+    if not password or input_password == password:
+        expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
         response = JSONResponse({"success": True})
         response.set_cookie(key="flights_session", value=expected, httponly=True, max_age=60*60*8)
         return response
@@ -281,8 +281,10 @@ def login(request: Request, data: dict = Body(...)):
 
 @app.get("/api/is_authenticated")
 def is_authenticated(request: Request):
+    # Pokud není nastaveno žádné heslo, aplikace je přístupná bez přihlášení
+    if not password:
+        return True
     session = request.cookies.get("flights_session")
     expected = hashlib.md5((password or "").encode("utf-8")).hexdigest()
-    print(f"Session: {session}, Expected: {expected}")
     return session == expected
 

@@ -1,4 +1,44 @@
 import { estimateDoseDetailed } from './doseModel.js';
+import { t, getLang, setLang, LANGS } from './i18n.js';
+
+function multilineToHtml(text) {
+  return text
+    .split('\n')
+    .map(line => `<p>${line.replace(/</g, '&lt;')}</p>`)
+    .join('');
+}
+
+function renderLangSwitcher() {
+  const currentLang = getLang();
+  return `
+    <div id="langSwitcher" class="lang-switcher">
+      ${LANGS.map(l => `<button type="button" class="lang-btn${l.code === currentLang ? ' active' : ''}" data-lang="${l.code}">${l.label}</button>`).join('')}
+    </div>
+  `;
+}
+
+function renderInfoBox() {
+  return `
+    <div id="infoBoxOverlay" class="info-box-overlay" hidden>
+      <div id="infoBox" class="info-box" role="dialog" aria-modal="true" aria-labelledby="infoBoxTitle">
+        <button type="button" id="infoBoxClose" class="info-box-close" title="${t('infoCloseTitle')}">✕</button>
+        <h2 id="infoBoxTitle">Cosmic Odyssey - Flights</h2>
+        <details open>
+          <summary>${t('infoAboutTitle')}</summary>
+          ${multilineToHtml(t('infoAboutText'))}
+        </details>
+        <details>
+          <summary>${t('infoWhatTitle')}</summary>
+          ${multilineToHtml(t('infoWhatText'))}
+        </details>
+        <details>
+          <summary>${t('infoHowTitle')}</summary>
+          ${multilineToHtml(t('infoHowText'))}
+        </details>
+      </div>
+    </div>
+  `;
+}
 
 // --- Skupiny letišť podle regionu dynamicky z CSV ---
 function groupAirportsByRegion(airports) {
@@ -18,25 +58,54 @@ function groupAirportsByRegion(airports) {
   }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  document.documentElement.lang = getLang();
   window.CESIUM_BASE_URL = '/static/Cesium/';
   document.querySelector('#app').innerHTML = `
     <div id="cesiumContainer"></div>
     <div id="sidePanel">
-      <h2 style="margin:0 0 1em 0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Odyssey - Flights</h2>
+      <div class="side-panel-header">
+        <h2 style="margin:0; color:#ffe066; font-size:1.5em; font-weight:bold; letter-spacing:1px;">Cosmic Odyssey - Flights</h2>
+        <div class="side-panel-header-controls">
+          ${renderLangSwitcher()}
+          <button type="button" id="infoButton" class="info-button" title="${t('infoButtonTitle')}">ℹ️</button>
+        </div>
+      </div>
       <div id="routePointsList"></div>
       <div style="margin: 1em 0;">
-        <label for="flightLevel">Letová hladina: <span id="flightLevelValue">10000</span> m</label><br>
+        <label for="flightLevel">${t('flightLevelLabel')}: <span id="flightLevelValue">10000</span> m</label><br>
         <input type="range" id="flightLevel" min="1000" max="16000" step="500" value="10000">
       </div>
       <div id="flightDateRow" style="margin: 1em 0; display: flex; align-items: center; gap: 0.7em; cursor: pointer;">
-        <label for="flightDate" style="margin:0; cursor: pointer;">Datum letu:</label>
+        <label for="flightDate" style="margin:0; cursor: pointer;">${t('flightDateLabel')}:</label>
         <input type="date" id="flightDate" min="2000-01-01" max="2025-02-01" value="2025-01-01" style="cursor: pointer;">
       </div>
-      <button id="resetView">Restartovat Pohled</button>
+      <button id="resetView">${t('resetView')}</button>
       <div id="doseResult" style="margin-top: 2em; font-weight: bold, color: #ffe066;"></div>
       <pre id="flightProfileDebug" style="margin-top:1em; max-height:200px; overflow:auto; background:#222; color:#ffe066; font-size:0.9em; padding:0.5em; border-radius:4px;"></pre>
     </div>
+    ${renderInfoBox()}
   `;
+
+  // --- Přepínač jazyka ---
+  document.querySelectorAll('#langSwitcher .lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setLang(btn.dataset.lang);
+      location.reload();
+    });
+  });
+
+  // --- Infobox "O aplikaci" ---
+  const infoBoxOverlay = document.getElementById('infoBoxOverlay');
+  const openInfoBox = () => { infoBoxOverlay.hidden = false; };
+  const closeInfoBox = () => { infoBoxOverlay.hidden = true; };
+  document.getElementById('infoButton').addEventListener('click', openInfoBox);
+  document.getElementById('infoBoxClose').addEventListener('click', closeInfoBox);
+  infoBoxOverlay.addEventListener('click', (e) => {
+    if (e.target === infoBoxOverlay) closeInfoBox();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !infoBoxOverlay.hidden) closeInfoBox();
+  });
   const resp = await fetch('/ion_token');
   if (!resp.ok) throw new Error('Nelze získat Cesium ion token');
   const data = await resp.json();
@@ -64,7 +133,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const airportGroups = groupAirportsByRegion(airports);
 
   function showDoseLoading() {
-    doseResult.innerHTML = '<span class="loader"></span> Výpočet dávky...';
+    doseResult.innerHTML = `<span class="loader"></span> ${t('calculating')}`;
   }
 
   // Funkce pro povolení/zakázání vstupů během výpočtu
@@ -131,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Vlaječka (vlastní bod) za každým dropdownem
       const flagBtn = document.createElement('button');
       flagBtn.className = 'flag-btn';
-      flagBtn.title = 'Vybrat vlastní bod';
+      flagBtn.title = t('pickCustomPointTitle');
       flagBtn.innerText = '🏳️';
       flagBtn.onclick = () => {
         enablePickPoint(({lat, lon}) => {
@@ -139,7 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           window['marker'+i] = viewer.entities.add({
             position: Cartesian3.fromDegrees(lon, lat, 0),
             point: { pixelSize: 12, color: Color.YELLOW },
-            label: { text: `Vlastní bod`, font: '16px sans-serif', pixelOffset: new Cartesian2(0, -20) }
+            label: { text: t('customPointLabel'), font: '16px sans-serif', pixelOffset: new Cartesian2(0, -20) }
           });
           routePoints[i] = -1000 - i; // Speciální index pro vlastní bod
           handlePointsChanged();
@@ -152,7 +221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (routePoints.length > 2 && i > 0 && i < routePoints.length - 1) {
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-btn';
-        removeBtn.title = 'Odebrat tento bod';
+        removeBtn.title = t('removeWaypointTitle');
         removeBtn.innerText = '✕';
         removeBtn.onclick = () => {
           routePoints.splice(i, 1);
@@ -168,7 +237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (i < routePoints.length - 1) {
         const addBtn = document.createElement('button');
         addBtn.className = 'add-btn';
-        addBtn.title = 'Přidat přestupní bod';
+        addBtn.title = t('addWaypointTitle');
         addBtn.innerText = '+';
         addBtn.onclick = () => {
           // Nový bod bude kopie předchozího (nebo první letiště)
@@ -355,8 +424,8 @@ async function onPointsChanged() {
   // Převod na hodiny a minuty
   let hours = Math.floor(totalTime / 60);
   let minutes = Math.round(totalTime % 60);
-  let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
-  doseResult.innerHTML  = `Odhad dávky: ${dose.toFixed(1)} &#181;Sv <br> Odhadovaná doba letu: ${timeStr}`;
+  let timeStr = hours > 0 ? `${hours} ${t('hoursShort')} ${minutes} ${t('minutesShort')}` : `${minutes} ${t('minutesShort')}`;
+  doseResult.innerHTML  = `${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv <br> ${t('flightTimePrefix')}: ${timeStr}`;
   // 3. Vykreslení trasy
   resetInactivityTimeout(); // Timeout se resetuje až po dokončení výpočtu
 }
@@ -547,7 +616,7 @@ async function onPointsChanged() {
       else if (i > 0) color = Color.ORANGE;
       let pos;
       if (routePoints[i] < 0 && window['marker'+i]) {
-        label = 'Vlastní bod';
+        label = t('customPointLabel');
         pos = window['marker'+i].position.getValue(viewer.clock.currentTime);
         if (!pos) continue; // Ochrana: vlastní bod nemá pozici
       } else {
@@ -630,10 +699,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Přidat login panel do DOMu
   const loginHtml = `
     <div id="loginPanel" style="display:none; max-width:400px; margin:2em auto; padding:2em; background:#222; border-radius:8px; box-shadow:0 2px 8px #0008;">
-      <h2 style="color:#ffe066;">Přihlášení</h2>
+      <h2 style="color:#ffe066;">${t('loginTitle')}</h2>
       <form id="loginForm">
-        <input type="password" id="loginPassword" placeholder="Zadejte heslo" style="width:100%;padding:0.5em;margin-bottom:1em;" autocomplete="current-password">
-        <button type="submit" style="width:100%;padding:0.7em;">Přihlásit</button>
+        <input type="password" id="loginPassword" placeholder="${t('loginPasswordPlaceholder')}" style="width:100%;padding:0.5em;margin-bottom:1em;" autocomplete="current-password">
+        <button type="submit" style="width:100%;padding:0.7em;">${t('loginButton')}</button>
         <div id="loginError" style="color:#ff6666;margin-top:1em;"></div>
       </form>
     </div>
@@ -655,7 +724,7 @@ document.addEventListener('DOMContentLoaded', () => {
       checkAuthAndShowApp();
       location.reload(); // pro jistotu reload, aby se načetly cookies
     } else {
-      document.getElementById('loginError').textContent = data.error || 'Chyba přihlášení';
+      document.getElementById('loginError').textContent = data.error || t('loginErrorDefault');
     }
   });
 });
