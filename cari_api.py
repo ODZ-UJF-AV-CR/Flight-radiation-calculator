@@ -215,7 +215,7 @@ def receive_points(req: FlightProfileRequest):
             f.write(f"{date}\n")
             f.write(" 0\n")
             f.write(" 0\n")
-            f.write(" 4\n")
+            f.write(" 2\n")  # TALLY 2 = efektivní dávka dle ICRP 103 (4 by bylo H*(10))
             f.write("A.DEG\n")
             f.write("end of generated file\n")
 

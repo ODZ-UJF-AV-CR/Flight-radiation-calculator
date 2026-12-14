@@ -1,104 +1,103 @@
-# Flight radiation calculator (Cosmic Odyssey)
+# Odyssey
 
-Tato aplikace vizalizuje trajektorii letu Pomocí CesiumJS a vypočítá přibližnou dávku v průběhu letu pomocí CARI-7 modelu. 
+Odyssey visualises a flight trajectory on a 3D globe and calculates the approximate radiation dose received during the flight with the CARI-7 model.
 
-Aplikace byla vytvořena pomocí github copilot agenta.
+The application was created with the help of the GitHub Copilot agent.
 
-## CesiumJS
-Pro více informací navštivte https://cesium.com/platform/cesiumjs/
+Technical notes on how the dose is calculated (CARI-7 version and options, flight profile, known limitations) are in [notes.md](notes.md).
+
+## globe.gl
+The 3D globe is rendered with globe.gl. For more information, visit https://globe.gl/
 
 ## CARI-7
-Pro více informací navštivte https://www.faa.gov/data_research/research/med_humanfacs/aeromedical/radiobiology/cari7
+For more information, visit https://www.faa.gov/data_research/research/med_humanfacs/aeromedical/radiobiology/cari7
 
-## Spuštění projektu
+## Running the project
 
-### Předpoklady
-  - Docker nebo Podman
-  - Nastavte heslo a CesiumIon Key pomocí environment variables nebo v souboru `config.json`:
-    - Environment variables (doporučeno pro production): `APP_PASSWORD` a `CESIUM_ION_KEY`
-    - Nebo vytvořte `config.json` (viz vzorový soubor `config.json_sample`)
-    - heslo je použito k zabezpečení vstupu na stránku 
-    - CesiumIon Key je API klíč který získáte po registraci na Cesium Ion
+### Prerequisites
+  - Docker or Podman
+  - Set the password with an environment variable or in the `config.json` file:
+    - Environment variable (recommended for production): `APP_PASSWORD`
+    - Or create `config.json` (see the sample file `config.json_sample`)
+    - the password protects access to the page; without a password the application is open to everyone
 
-### Spuštění na PC pomocí Docker Compose (nejjednodušší)
+### Running on a PC with Docker Compose (the easiest way)
 
-1. Zkopírujte vzorový `.env` soubor a vyplňte své hodnoty:
+1. Copy the sample `.env` file and fill in your values:
 ```bash
 cp example.env .env
-# upravte .env a nastavte APP_PASSWORD a CESIUM_ION_KEY
+# edit .env and set APP_PASSWORD
 ```
 
-2. Sestavte a spusťte kontejner:
+2. Build and start the container:
 ```bash
 docker compose up -d --build
 ```
 
-3. Přistupte k aplikaci na [http://localhost:8000](http://localhost:8000)
+3. Open the application at [http://localhost:8000](http://localhost:8000)
 
-4. Zastavení kontejneru:
+4. Stop the container:
 ```bash
 docker compose down
 ```
 
-**Poznámka:** Soubor `.env` je v `.gitignore`, tj. se necommitne. Vzor najdete v `example.env`.
+**Note:** The `.env` file is listed in `.gitignore`, so it is not committed. A template is in `example.env`.
 
-### Spuštění s Podmanem (doporučeno)
+### Running with Podman (recommended)
 
-1. Sestavte image:
+1. Build the image:
 ```bash
 podman build -t flight-calculator -f cosmicOddyseyFlights.Dockerfile .
 ```
 
-2. Vytvořte volume pro dočasná data:
+2. Create a volume for temporary data:
 ```bash
 podman volume create flight-data
 ```
 
-3. Spusťte kontejner:
+3. Start the container:
 ```bash
 podman run -d -p 8000:8000 \
   -v flight-data:/app/data:Z \
-  -e APP_PASSWORD="vaše_heslo" \
-  -e CESIUM_ION_KEY="váš_ion_key" \
+  -e APP_PASSWORD="your_password" \
   --name flight-calculator \
   flight-calculator
 ```
 
-4. Přistupte k aplikaci na [http://localhost:8000](http://localhost:8000)
+4. Open the application at [http://localhost:8000](http://localhost:8000)
 
-**Poznámka:** Volume `/app/data` obsahuje rozbalené CARI soubory. Při každém restartu kontejneru se data čistí a rozbalí znovu.
+**Note:** The `/app/data` volume holds the extracted CARI files. On every container restart the data are cleaned and extracted again.
 
-### Spuštění s Dockerem
+### Running with Docker
 
-1. Sestavte kontejner:
+1. Build the container:
 ```bash
 sudo docker build -t cosmic_oddysey_flights -f cosmicOddyseyFlights.Dockerfile .
 ```
 
-2. Vytvořte volume:
+2. Create a volume:
 ```bash
 sudo docker volume create flight-data
 ```
 
-3. Spusťte kontejner:
+3. Start the container:
 ```bash
 sudo docker run -d -p 0.0.0.0:8000:8000 \
   -v flight-data:/app/data \
-  -e APP_PASSWORD="vaše_heslo" \
-  -e CESIUM_ION_KEY="váš_ion_key" \
+  -e APP_PASSWORD="your_password" \
   --restart=always \
   --name cosmic_oddysey_flights \
   cosmic_oddysey_flights
 ```
 
-4. Přistupte k aplikaci na [http://localhost:8000](http://localhost:8000)
+4. Open the application at [http://localhost:8000](http://localhost:8000)
  
  
- ![Běžící flight radiation calculator ve webovém prohlížeči](doc/img/flight_radiation_calculator_web_interface.png)
+ ![Odyssey running in a web browser](doc/img/flight_radiation_calculator_web_interface.png)
  
-### Správa kontejneru
+### Managing the container
 
-Zastavení kontejneru:
+Stopping the container:
 ```bash
 # Podman
 podman stop flight-calculator
@@ -107,7 +106,7 @@ podman stop flight-calculator
 sudo docker stop cosmic_oddysey_flights
 ```
 
-Odstranění kontejneru:
+Removing the container:
 ```bash
 # Podman
 podman rm flight-calculator
@@ -116,7 +115,7 @@ podman rm flight-calculator
 sudo docker rm cosmic_oddysey_flights
 ```
 
-Zobrazení logů:
+Showing the logs:
 ```bash
 # Podman
 podman logs flight-calculator
@@ -125,11 +124,11 @@ podman logs flight-calculator
 sudo docker logs cosmic_oddysey_flights
 ```
 
-### Nasazení jako systemd služba (Podman)
+### Deployment as a systemd service (Podman)
 
-Pro automatické spouštění kontejneru po startu systému můžete vytvořit systemd unit soubor:
+To start the container automatically after system boot, you can create a systemd unit file:
 
-1. Vytvoření systemd unit souboru v `/etc/systemd/system/flight-calculator.service`:
+1. Create the systemd unit file `/etc/systemd/system/flight-calculator.service`:
 ```ini
 [Unit]
 Description=Flight Radiation Calculator
@@ -140,14 +139,12 @@ Wants=network-online.target
 Type=notify
 NotifyAccess=all
 Environment="APP_PASSWORD=<APP_PASS>"
-Environment="CESIUM_ION_KEY=<CESIUM_KEY>"
 ExecStartPre=-/usr/bin/podman rm -f flight-calculator
 ExecStart=/usr/bin/podman run \
     --name flight-calculator \
     -p 8000:8000 \
     -v flight-data:/app/data:Z \
     --env APP_PASSWORD \
-    --env CESIUM_ION_KEY \
     flight-calculator
 ExecStop=/usr/bin/podman stop flight-calculator
 Restart=always
@@ -157,30 +154,30 @@ RestartSec=10
 WantedBy=multi-user.target
 ```
 
-2. Povolte a spusťte službu:
+2. Enable and start the service:
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable flight-calculator.service
 sudo systemctl start flight-calculator.service
 ```
 
-3. Kontrola stavu služby:
+3. Check the service status:
 ```bash
 sudo systemctl status flight-calculator.service
 ```
 
-**Poznámka o bezpečnosti:** Environment variables s hesly a API klíči v systemd unit souborech nejsou ideálním řešením pro produkci. Pro citlivé údaje zvažte použití systemd credentials nebo external secrets manageru.
+**Security note:** Environment variables with passwords in systemd unit files are not an ideal solution for production. For sensitive data, consider using systemd credentials or an external secrets manager.
   
-Pro transfer docker image využijte export image:
+To transfer the Docker image, export it:
 
 ```
    docker save --output cosmic_oddysey_flights.tar cosmic_oddysey_flights
 ```
-  - pro načtení exportovaného souboru na jineém PC:
+  - to load the exported file on another PC:
 ```
    docker load --input cosmic_oddysey_flights.tar
 ```
 
-## Přidání letišť
+## Adding airports
 
-Nabízená letiště je možné přidat v souboru: html/airports.csv
+The offered airports can be extended in the file: html/airports.csv
