@@ -674,7 +674,7 @@ async function runCalculation() {
   const YEAR_SHORTCUTS = [2001, 2009, 2014, 2020, 2026];
 
   const CAL_MIN = new Date(2000, 0, 1);
-  const CAL_MAX = new Date(2026, 10, 30);
+  const CAL_MAX = new Date(2026, 11, 31);
   const CAL_MONTH_NAMES = t('monthNames');
 
   function parseISODate(str) {
