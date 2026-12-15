@@ -1,0 +1,13 @@
+services:
+  cosmic-odyssey:
+    image: ghcr.io/odz-ujf-av-cr/flight-radiation-calculator:master
+    ports:
+      - "8000:8000"
+    volumes:
+      - app-data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped
+
+volumes:
+  app-data:
