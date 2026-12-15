@@ -349,11 +349,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // --- Panel: seznam bodů trasy ---
-  const sidePanel = document.getElementById('sidePanel');
-  const routeListDiv = document.createElement('div');
-  routeListDiv.id = 'routePointsList';
-  routeListDiv.style.margin = '1em 0';
-  sidePanel.insertBefore(routeListDiv, sidePanel.children[sidePanel.children.length - 3]);
   renderRoutePointsList();
 
   // --- Globální proměnná pro flightProfile ---
@@ -492,14 +487,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!panel) return;
     if (calculationHistory.length === 0) { panel.innerHTML = ''; return; }
     const maxDose = Math.max(...calculationHistory.map(e => e.dose), 0.01);
-    const BAR_MAX = 56;
     const cols = calculationHistory.map((e, i) => {
-      const barH = Math.max(3, Math.round((e.dose / maxDose) * BAR_MAX));
+      const barH = Math.round((e.dose / maxDose) * 100);
       const d = parseISODate(e.date);
       const yymm = `${String(d.getFullYear()).slice(2)}/${String(d.getMonth()+1).padStart(2,'0')}`;
       const flStr = Math.round(e.flightLevel / 100) * 100;
       return `<div class="hcol${i===calculationHistory.length-1?' hcol-active':''}" data-idx="${i}">
-        <div class="hbar-wrap"><div class="hbar" style="height:${barH}px"></div></div>
+        <div class="hbar-wrap"><div class="hbar" style="height:${barH}%"></div></div>
         <div class="hval hdose">${e.dose.toFixed(1)}</div>
         <div class="hval">${e.from}</div>
         <div class="hval">${e.to}</div>
