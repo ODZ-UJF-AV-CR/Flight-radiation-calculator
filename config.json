@@ -1,4 +1,3 @@
 {
-  "password": "ENV:APP_PASSWORD",
-  "ion_key": "ENV:CESIUM_ION_KEY"
+  "password": "ENV:APP_PASSWORD"
 }

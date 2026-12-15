@@ -253,12 +253,10 @@ def receive_points(req: FlightProfileRequest):
             shutil.rmtree(work_dir)
     return {"status": "success", "dose_value": dose_value}
 
-# Načtení ion_key z config.json při startu nebo z environment variables
-ion_token = None
+# Načtení hesla z environment variables nebo z config.json při startu
 password = None
 
 # Nejdřív zkusit načíst z environment variables
-ion_token = os.environ.get('CESIUM_ION_KEY')
 password = os.environ.get('APP_PASSWORD')
 
 def _resolve_config_value(value):
@@ -268,24 +266,13 @@ def _resolve_config_value(value):
     return value
 
 # Pokud nejsou v ENV, zkusit načíst z config.json
-if not ion_token or not password:
+if not password:
     try:
         with open('config.json', 'r') as f:
             config = json.load(f)
-            ion_token = ion_token or _resolve_config_value(config.get('ion_key', None))
             password = password or _resolve_config_value(config.get('password', None))
     except FileNotFoundError:
         print("Warning: config.json not found, using only environment variables")
-
-@app.get("/ion_token")
-def get_ion_token(request: Request):
-    if not is_authenticated(request):
-        return JSONResponse(content={"error": "Unauthorized"}, status_code=401)
-    if ion_token:
-        return {"ion_token": ion_token}
-    else:
-        return JSONResponse(content={"error": "ion_key not set"}, status_code=500)
-    
 
 # Rate limiting: login attempts globally (not per IP)
 last_login_attempt = 0.0

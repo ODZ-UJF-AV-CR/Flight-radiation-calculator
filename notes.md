@@ -29,7 +29,7 @@ The profile is generated in the browser (`getSegmentProfile` in `html/main.js`) 
 
 ## Front end and back end
 
-- The globe is rendered with globe.gl (three.js, WebGL), loaded in `html/index.html`. CesiumJS is no longer used. The back end still reads `CESIUM_ION_KEY` (or `ion_key` in `config.json`) and serves it at `/ion_token`, but the front end does not call it; this leftover, together with the entries in `example.env` and `config.json_sample`, can be removed.
+- The globe is rendered with globe.gl (three.js, WebGL), loaded in `html/index.html`.
 - The back end is FastAPI served by uvicorn, in a container based on Debian bookworm, running as a non-root user.
 - Each request gets its own temporary working directory with symbolic links to the shared CARI-7 data.
 - The history of the last 10 calculations is stored in the browser (`localStorage`).
