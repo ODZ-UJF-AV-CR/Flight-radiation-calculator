@@ -31,6 +31,11 @@ COPY --chown=appuser:appuser CARI_7exe.zip MV-DATES.zip ./
 # Vytvořit data adresář (bude namountován jako volume)
 RUN mkdir -p /app/data
 
+# Verze sestavení (zobrazuje se v aplikaci v okně "O aplikaci")
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+ENV GIT_COMMIT=${GIT_COMMIT} BUILD_DATE=${BUILD_DATE}
+
 # Port
 EXPOSE 8000
 

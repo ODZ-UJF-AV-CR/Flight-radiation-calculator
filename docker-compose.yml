@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: cosmicOddyseyFlights.Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
     ports:
       - "8000:8000"
     volumes:

@@ -211,6 +211,16 @@ body {
   color: var(--text);
 }
 
+.build-info {
+  margin: 0.9em 0 0 0;
+  font-size: 0.78em;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.build-info:empty {
+  display: none;
+}
+
 .info-box-close {
   position: absolute;
   top: 0.75em;
@@ -562,14 +572,17 @@ button:disabled {
   background: linear-gradient(135deg, rgba(240, 192, 64, 0.08), rgba(240, 192, 64, 0.03));
   border: 1px solid var(--accent-dim);
   border-radius: var(--radius);
-  padding: 0.5em 1.1em;
+  padding: 0.4em 1.1em;
   font-size: 1em;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--accent);
-  display: block;
-  height: calc(3 * 1.45em + 1em);
-  overflow: hidden;
+  /* Výška podle obsahu, nejméně tři řádky (aby panel neposkakoval); nikdy se nezmenšuje */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(3 * 1.4em + 0.8em + 2px);
+  flex-shrink: 0;
   box-sizing: border-box;
 }
 
@@ -790,30 +803,35 @@ button:disabled {
 }
 
 /* ── Logo na spodku panelu ──────────────────── */
-.panel-logo {
-  margin-top: 0;
+#sidePanel > .panel-logo {
+  /* Logo vyplní zbylé místo v panelu, ale nikdy není menší než min-height */
+  flex: 1 1 0;
+  min-height: 96px;
+  max-height: 180px;
   padding-top: 0.3em;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .panel-logo img {
   display: block;
   width: auto;
   max-width: 75%;
-  height: 64px;
+  height: 100%;
+  min-height: 0;
   object-fit: contain;
-  margin: 0 auto;
 }
 
 /* ── Nízká okna (Full HD v běžném okně prohlížeče) ─── */
 @media (max-height: 1000px) {
-  #sidePanel { padding: 0.5em 1.4em; gap: 0.4em; }
-  .panel-section { padding: 0.35em 1em; }
-  #routePointsList { margin-top: 0.35em !important; }
+  #sidePanel { padding: 0.35em 1.4em; gap: 0.3em; }
+  .panel-section { padding: 0.3em 1em; }
+  #routePointsList { margin-top: 0.3em !important; }
   #flightLevel { margin-top: 0.35em; }
-  .cal-day { height: 24px; }
-  .hrl-bar-space, .hbar-wrap { height: 30px; }
-  .panel-logo img { height: 44px; }
-  #doseResult { padding: 0.3em 1.1em; height: calc(3 * 1.45em + 0.6em); }
+  .random-route-btn, .calculate-btn { padding: 0.4em; }
+  .cal-day { height: 21px; }
+  .hrl-bar-space, .hbar-wrap { height: 24px; }
+  #sidePanel > .panel-logo { min-height: 90px; }
 }
 
 /* ── Scrollbar ─────────────────────────────────── */

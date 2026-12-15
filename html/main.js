@@ -35,6 +35,11 @@ function renderInfoBox() {
           <summary>${t('infoHowTitle')}</summary>
           ${multilineToHtml(t('infoHowText'))}
         </details>
+        <details>
+          <summary>${t('infoAuthorsTitle')}</summary>
+          ${multilineToHtml(t('infoAuthorsText'))}
+        </details>
+        <p id="buildInfo" class="build-info"></p>
       </div>
     </div>
   `;
@@ -132,6 +137,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   const openInfoBox = () => { infoBoxOverlay.hidden = false; };
   const closeInfoBox = () => { infoBoxOverlay.hidden = true; };
   document.getElementById('infoButton').addEventListener('click', openInfoBox);
+
+  // --- Verze sestavení (commit a datum) v infoboxu ---
+  fetch('/api/version')
+    .then(r => r.ok ? r.json() : null)
+    .then(v => {
+      if (!v) return;
+      const known = x => x && x !== 'unknown';
+      const parts = [];
+      if (known(v.commit)) parts.push(`${t('buildCommitLabel')}: ${v.commit.slice(0, 7)}`);
+      if (known(v.build_date)) {
+        const d = new Date(v.build_date);
+        const dateStr = isNaN(d) ? v.build_date : d.toLocaleString(getLang(), { dateStyle: 'medium', timeStyle: 'short' });
+        parts.push(`${t('buildDateLabel')}: ${dateStr}`);
+      }
+      document.getElementById('buildInfo').textContent = parts.join(' · ');
+    })
+    .catch(() => {});
   document.getElementById('infoBoxClose').addEventListener('click', closeInfoBox);
   infoBoxOverlay.addEventListener('click', (e) => {
     if (e.target === infoBoxOverlay) closeInfoBox();
@@ -209,7 +231,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const airportGroups = groupAirportsByRegion(airports);
 
   function showDoseLoading() {
-    doseResult.innerHTML = `<span class="loader"></span> ${t('calculating')}`;
+    doseResult.innerHTML = `<div class="dose-main"><span class="loader"></span> ${t('calculating')}</div>`;
   }
 
   // Funkce pro povolení/zakázání vstupů během výpočtu
@@ -579,7 +601,7 @@ async function runCalculation() {
   let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
   const distanceKm = computeTotalDistanceKm();
   const distanceStr = `${Math.round(distanceKm)} km`;
-  doseResult.innerHTML = `${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv <br> ${t('flightTimePrefix')}: ${timeStr} <br> ${t('distancePrefix')}: ${distanceStr}`;
+  doseResult.innerHTML = `<div class="dose-main">${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv</div><div>${t('flightTimePrefix')}: ${timeStr}</div><div>${t('distancePrefix')}: ${distanceStr}</div>`;
   saveToHistory(dose, curDate);
   renderHistory();
   resetInactivityTimeout();
@@ -649,10 +671,10 @@ async function runCalculation() {
   const calYearShortcuts = document.getElementById('calYearShortcuts');
 
   // Zkratky na 1.1. vybraných letů
-  const YEAR_SHORTCUTS = [2001, 2009, 2014, 2020, 2025];
+  const YEAR_SHORTCUTS = [2001, 2009, 2014, 2020, 2026];
 
   const CAL_MIN = new Date(2000, 0, 1);
-  const CAL_MAX = new Date(2025, 1, 1);
+  const CAL_MAX = new Date(2026, 10, 30);
   const CAL_MONTH_NAMES = t('monthNames');
 
   function parseISODate(str) {

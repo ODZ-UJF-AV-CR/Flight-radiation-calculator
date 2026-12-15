@@ -34,6 +34,13 @@ For more information, visit https://www.faa.gov/data_research/research/med_human
 
 The offered airports can be extended in the file `html/airports.csv`.
 
+## Authors
+
+- Vít Hanousek
+- Roman Dvořák
+
+Universal Scientific Technologies and the Nuclear Physics Institute of the CAS.
+
 ## License
 
 GNU General Public License v3, see [LICENSE](LICENSE).

@@ -29,6 +29,16 @@ docker compose down
 
 **Note:** The `.env` file is listed in `.gitignore`, so it is not committed. A template is in `example.env`.
 
+## Build version shown in the application
+
+The info box ("ℹ️" button) shows the commit and the build date of the running image. Images built by the GitHub workflow have both set automatically. For a local build, pass them yourself, otherwise the line is hidden:
+
+```bash
+GIT_COMMIT=$(git rev-parse HEAD) BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) docker compose up -d --build
+```
+
+With `podman build` or `docker build`, add `--build-arg GIT_COMMIT=$(git rev-parse HEAD) --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)`.
+
 ## Running the prebuilt image from GHCR (no local build)
 
 The image is built and published to the GitHub Container Registry automatically on every push to `master` (see `.github/workflows/docker-publish.yml`), so nothing has to be built locally.

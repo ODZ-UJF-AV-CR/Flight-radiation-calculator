@@ -53,6 +53,8 @@ export const translations = {
 
     infoButtonTitle: 'O aplikaci',
     infoCloseTitle: 'Zavřít',
+    buildCommitLabel: 'Commit',
+    buildDateLabel: 'Sestaveno',
 
     infoAboutTitle: 'O aplikaci',
     infoAboutText:
@@ -69,6 +71,11 @@ export const translations = {
       'letové hladiny a data letu.\n' +
       'Zobrazuje odhadovanou celkovou dobu letu a ukládá historii posledních výpočtů pro rychlé porovnání.',
 
+    infoAuthorsTitle: 'Autoři',
+    infoAuthorsText:
+      'Vít Hanousek, Roman Dvořák\n' +
+      'Universal Scientific Technologies\n' +
+      'Ústav jaderné fyziky AV ČR',
     infoHowTitle: 'Návod k obsluze',
     infoHowText:
       '1. Vyberte letiště odletu a příletu z rozbalovacích seznamů, nebo klikněte na "Náhodné letiště".\n' +
@@ -124,6 +131,8 @@ export const translations = {
 
     infoButtonTitle: 'About this application',
     infoCloseTitle: 'Close',
+    buildCommitLabel: 'Commit',
+    buildDateLabel: 'Built',
 
     infoAboutTitle: 'About this application',
     infoAboutText:
@@ -140,6 +149,11 @@ export const translations = {
       'based on flight level and date.\n' +
       'Shows the estimated total flight time and keeps a history of recent calculations for quick comparison.',
 
+    infoAuthorsTitle: 'Authors',
+    infoAuthorsText:
+      'Vít Hanousek, Roman Dvořák\n' +
+      'Universal Scientific Technologies\n' +
+      'Nuclear Physics Institute of the CAS',
     infoHowTitle: 'How to use',
     infoHowText:
       '1. Choose the departure and arrival airport from the dropdown lists, or click "Random airport".\n' +

@@ -278,6 +278,14 @@ if not password:
 last_login_attempt = 0.0
 LOGIN_RATE_LIMIT_SECONDS = 30
 
+# Verze sestavení: commit a datum předané při buildu image (viz Dockerfile)
+@app.get("/api/version")
+def get_version():
+    return {
+        "commit": os.environ.get("GIT_COMMIT", "unknown"),
+        "build_date": os.environ.get("BUILD_DATE", "unknown"),
+    }
+
 @app.post("/api/login")
 def login(request: Request, data: dict = Body(...)):
     global last_login_attempt
