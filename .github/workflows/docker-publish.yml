@@ -51,6 +51,9 @@ jobs:
           code=$(api user)
           echo "Token owner: $(jq -r '.login // "?"' /tmp/body) (GET /user: HTTP $code)"
           grep -i '^github-authentication-token-expiration:' /tmp/headers || echo "Token expiration: not reported"
+          # Klasický token: rozsahy (pro soukromý repozitář je potřeba „repo“)
+          scopes=$(grep -i '^x-oauth-scopes:' /tmp/headers | cut -d: -f2- | tr -d '\r' | xargs)
+          echo "Token scopes (classic token): ${scopes:-none reported (fine-grained token)}"
           if [ "$code" = 401 ]; then
             echo "::error::CARI_REVERSE_TOKEN is invalid or expired (HTTP 401). Create a new token and update the secret."
             exit 1
@@ -58,7 +61,7 @@ jobs:
           code=$(api "repos/$REPO")
           echo "GET /repos/$REPO: HTTP $code"
           if [ "$code" != 200 ]; then
-            echo "::error::The token cannot see $REPO (HTTP $code). Fine-grained token: Resource owner must be roman-dvorak and Repository access must include cari-reverse."
+            echo "::error::The token cannot see $REPO (HTTP $code). Classic token: it needs the scope repo. Fine-grained token: Resource owner must be roman-dvorak and Repository access must include cari-reverse."
             exit 1
           fi
           code=$(api "repos/$REPO/contents/pyproject.toml")
