@@ -70,7 +70,8 @@ jobs:
             echo "::error::The token sees $REPO but cannot read its contents (HTTP $code). Give it the repository permission Contents: Read-only."
             exit 1
           fi
-          if git ls-remote "https://x-access-token:${TOKEN}@github.com/$REPO.git" HEAD >/dev/null 2>/tmp/git_err; then
+          # Mimo checkout: actions/checkout v něm nastavuje vlastní GITHUB_TOKEN pro github.com
+          if (cd /tmp && GIT_TERMINAL_PROMPT=0 git ls-remote "https://x-access-token:${TOKEN}@github.com/$REPO.git" HEAD) >/dev/null 2>/tmp/git_err; then
             echo "git clone access: OK"
           else
             echo "::error::git access to $REPO failed: $(sed "s/${TOKEN}/***/g" /tmp/git_err | tail -1)"
