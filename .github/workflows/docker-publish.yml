@@ -35,6 +35,45 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Ověří token pro pycari dřív, než se spustí build, a vypíše, co mu chybí.
+      # Token samotný GitHub v logu maskuje; vypisuje se jen vlastník, platnost a HTTP kódy.
+      - name: Check access to pycari repository (cari-reverse)
+        if: env.HAS_PYCARI_TOKEN == 'true'
+        env:
+          TOKEN: ${{ secrets.CARI_REVERSE_TOKEN }}
+          REPO: roman-dvorak/cari-reverse
+        run: |
+          api() {
+            curl -sS -o /tmp/body -D /tmp/headers -w '%{http_code}' \
+              -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/$1"
+          }
+          code=$(api user)
+          echo "Token owner: $(jq -r '.login // "?"' /tmp/body) (GET /user: HTTP $code)"
+          grep -i '^github-authentication-token-expiration:' /tmp/headers || echo "Token expiration: not reported"
+          if [ "$code" = 401 ]; then
+            echo "::error::CARI_REVERSE_TOKEN is invalid or expired (HTTP 401). Create a new token and update the secret."
+            exit 1
+          fi
+          code=$(api "repos/$REPO")
+          echo "GET /repos/$REPO: HTTP $code"
+          if [ "$code" != 200 ]; then
+            echo "::error::The token cannot see $REPO (HTTP $code). Fine-grained token: Resource owner must be roman-dvorak and Repository access must include cari-reverse."
+            exit 1
+          fi
+          code=$(api "repos/$REPO/contents/pyproject.toml")
+          echo "Read file contents: HTTP $code"
+          if [ "$code" != 200 ]; then
+            echo "::error::The token sees $REPO but cannot read its contents (HTTP $code). Give it the repository permission Contents: Read-only."
+            exit 1
+          fi
+          if git ls-remote "https://x-access-token:${TOKEN}@github.com/$REPO.git" HEAD >/dev/null 2>/tmp/git_err; then
+            echo "git clone access: OK"
+          else
+            echo "::error::git access to $REPO failed: $(sed "s/${TOKEN}/***/g" /tmp/git_err | tail -1)"
+            exit 1
+          fi
+
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
