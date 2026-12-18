@@ -23,6 +23,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      # Token (fine-grained PAT, Contents: read) pro soukromý repozitář roman-dvorak/cari-reverse
+      # s modelem pycari. Bez něj (např. PR z forku) se postaví image jen s CARI-7.
+      HAS_PYCARI_TOKEN: ${{ secrets.CARI_REVERSE_TOKEN != '' }}
 
     steps:
       - name: Checkout repository
@@ -60,8 +64,12 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Token jde do buildu jako BuildKit secret, do image se neuloží
+          secrets: |
+            github_token=${{ secrets.CARI_REVERSE_TOKEN }}
           build-args: |
             GIT_COMMIT=${{ github.sha }}
+            PYCARI=${{ env.HAS_PYCARI_TOKEN == 'true' && '1' || '0' }}
             BUILD_DATE=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -672,7 +672,25 @@ button:disabled {
 }
 
 /* ── Tlačítko Spočítat ──────────────────────── */
+.calculate-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.4em;
+}
+.model-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+.model-switch[hidden] {
+  display: none;
+}
+.model-switch .lang-btn {
+  flex: 1;
+  padding: 0 0.6em;
+}
 .calculate-btn {
+  flex: 1;
   width: 100%;
   padding: 0.55em;
   background: linear-gradient(135deg, rgba(240, 192, 64, 0.22), rgba(240, 192, 64, 0.08));
@@ -847,4 +865,167 @@ button:disabled {
 }
 #sidePanel::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
+}
+
+/* ── Popisky na glóbu ───────────────────────────────── */
+.globe-label {
+  transform: translate(-50%, -150%);
+  white-space: nowrap;
+  font-family: inherit;
+  pointer-events: none;
+  text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+}
+.globe-label.airport {
+  /* tečka leží přesně na poloze letiště, kód je vpravo od ní */
+  transform: translate(-4px, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: rgba(225, 238, 255, 0.85);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.globe-label.airport .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cfe4ff;
+  box-shadow: 0 0 4px rgba(160, 200, 255, 0.9);
+  border: 1px solid rgba(0, 0, 0, 0.6);
+}
+.globe-label.airport:hover {
+  color: #fff;
+}
+.globe-label.airport:hover .dot {
+  background: #f0c040;
+  box-shadow: 0 0 6px rgba(240, 192, 64, 0.9);
+}
+.globe-label.route {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f0c040;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(10, 10, 16, 0.55);
+  border: 1px solid rgba(240, 192, 64, 0.5);
+}
+.globe-label.route.departure { border-color: rgba(255, 80, 80, 0.8); }
+.globe-label.route.arrival { border-color: rgba(74, 168, 255, 0.8); }
+
+/* ── Graf průběhu dávky (vlevo dole nad glóbem) ─────── */
+.dose-chart-btn {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 20;
+  padding: 0.5em 0.9em;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(14, 14, 22, 0.85);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+.dose-chart-btn:hover,
+.dose-chart-btn.active {
+  background: rgba(240, 192, 64, 0.2);
+}
+.dose-chart-btn[hidden],
+.dose-chart-panel[hidden] {
+  display: none;
+}
+.dose-chart-panel {
+  position: absolute;
+  left: 16px;
+  bottom: 64px;
+  z-index: 20;
+  width: min(600px, calc(100% - 32px));
+  padding: 0.7em 0.9em 0.5em;
+  background: rgba(14, 14, 22, 0.92);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+}
+.dose-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1em;
+}
+.dose-chart-title {
+  font-weight: 700;
+  font-size: 0.95em;
+}
+.dose-chart-sub {
+  font-size: 0.8em;
+  color: var(--text-dim);
+  margin-top: 0.15em;
+}
+.dose-chart-close {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 1.4em;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.2em;
+}
+.dose-chart-close:hover { color: var(--text); }
+.dose-chart-body {
+  position: relative;
+  margin-top: 0.4em;
+}
+.dose-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+}
+.dose-chart-svg .grid { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; }
+.dose-chart-svg .axis { stroke: rgba(255, 255, 255, 0.25); stroke-width: 1; }
+.dose-chart-svg .tick { fill: var(--text-dim); font-size: 10.5px; }
+.dose-chart-svg .axis-title { fill: var(--text-dim); font-size: 10.5px; }
+.dose-chart-svg .rate-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.dose-chart-svg .rate-area { fill: rgba(240, 192, 64, 0.1); }
+.dose-chart-svg .alt-area { fill: rgba(140, 175, 220, 0.3); stroke: rgba(160, 195, 240, 0.7); stroke-width: 1; }
+.dose-chart-svg .max-label { fill: var(--text); font-size: 11px; font-weight: 600; }
+.dose-chart-svg .crosshair { stroke: rgba(255, 255, 255, 0.45); stroke-width: 1; stroke-dasharray: 3 3; }
+.dose-chart-svg .dot-rate { fill: var(--accent); stroke: #0e0e16; stroke-width: 2; }
+.dose-chart-svg .dot-alt { fill: #a6c4ec; stroke: #0e0e16; stroke-width: 2; }
+.dose-chart-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(12px);
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 0.8em;
+  line-height: 1.4;
+  padding: 0.4em 0.6em;
+  background: rgba(30, 30, 42, 0.96);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+}
+.dose-chart-tooltip.flip { transform: translateX(calc(-100% - 12px)); }
+.dose-chart-tooltip .tt-time { color: var(--text-dim); }
+.dose-chart-tooltip .tt-dim { color: var(--text-dim); }
+.dose-chart-panel .dose-chart-body,
+.dose-chart-panel .dose-chart-sub {
+  transition: opacity 0.2s;
+}
+.dose-chart-panel.stale .dose-chart-body,
+.dose-chart-panel.stale .dose-chart-sub {
+  opacity: 0.35;
+}
+.dose-chart-empty {
+  padding: 2.5em 1em;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 0.9em;
 }

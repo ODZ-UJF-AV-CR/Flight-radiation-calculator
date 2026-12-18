@@ -39,6 +39,25 @@ GIT_COMMIT=$(git rev-parse HEAD) BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) docke
 
 With `podman build` or `docker build`, add `--build-arg GIT_COMMIT=$(git rev-parse HEAD) --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)`.
 
+## The pycari model
+
+Besides the CARI-7 executable, the application can calculate the dose with [pycari](https://github.com/roman-dvorak/cari-reverse), a Python reimplementation of CARI-7A. The user switches between the two models next to the "Calculate" button. pycari gives the same result in tens of milliseconds instead of about 15 seconds.
+
+The `cari-reverse` repository is private, so the image build installs pycari over SSH using the SSH agent of the host:
+
+- `docker compose up -d --build` forwards the agent automatically (`ssh: default` in `docker-compose.yml`).
+- With `docker build` or `podman build`, add `--ssh default`.
+
+The SSH key loaded in the agent (`ssh-add -l`) must have read access to the repository, otherwise the build fails. To build an image with CARI-7 only, pass `--build-arg PYCARI=0` (with Docker Compose: `docker compose build --build-arg PYCARI=0`). A different branch or tag of pycari can be selected with `--build-arg PYCARI_REF=<ref>`.
+
+Instead of the SSH agent, the build can use a GitHub token passed as a BuildKit secret (it is not stored in the image):
+
+```bash
+GITHUB_TOKEN=<token> docker build --secret id=github_token,env=GITHUB_TOKEN -f cosmicOddyseyFlights.Dockerfile .
+```
+
+The GitHub workflow uses this way. It needs the Actions secret `CARI_REVERSE_TOKEN` in this repository: a fine-grained personal access token with access to the repository `roman-dvorak/cari-reverse` only and the permission *Contents: Read-only*. When the secret is missing (for example in a pull request from a fork), the workflow builds with `PYCARI=0` and the image contains CARI-7 only. When the token expires, the build fails with an error about pycari; create a new token and update the secret.
+
 ## Running the prebuilt image from GHCR (no local build)
 
 The image is built and published to the GitHub Container Registry automatically on every push to `master` (see `.github/workflows/docker-publish.yml`), so nothing has to be built locally.

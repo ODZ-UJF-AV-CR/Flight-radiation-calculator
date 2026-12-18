@@ -15,6 +15,16 @@ Notes on how the application calculates the dose, collected from the code in thi
 
 Check values for Prague (PRG) to New York (JFK), 12 000 m, 1 January 2025: ICRP 103 effective dose 37.9 µSv (TALLY = 2), H\*(10) 42.6 µSv (TALLY = 4).
 
+## pycari
+
+The application can also calculate the dose with pycari, a Python reimplementation of CARI-7A (`pycari_dose.py`, request field `model: "pycari"`). The user chooses the model next to the "Calculate" button; the choice is stored in the browser.
+
+- **Dose quantity and date handling** are the same as for CARI-7: effective dose according to ICRP 103 (`E103`), daily average for the selected day (`average="day"`), including the Forbush decrease and Kp corrections from the data bundled in pycari.
+- **Flight profile.** The points from the browser are resampled every minute, the position along the great circle between consecutive points and the altitude linearly. The dose is the sum of dose rates times the step length, with weight 0.5 for the first and last point, as in CARI-7 for `.DEG` files.
+- **Agreement.** Prague (PRG) to New York (JFK), 12 000 m, 1 January 2025: 37.910 µSv with pycari, 37.911 µSv with CARI-7.
+- **Speed.** About 30 ms per request instead of about 20 s. Loading the model and compiling the Numba kernels takes about 5 s at start-up. pycari is thread-safe, so parallel requests are not a problem.
+- **Data.** The bundled heliocentric potential and Forbush data cover up to October 2026 (pycari 0.1.0.dev0).
+
 ## Flight profile
 
 The profile is generated in the browser (`getSegmentProfile` in `html/main.js`) and sent to the back end as a list of points.

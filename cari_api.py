@@ -13,6 +13,7 @@ import hashlib
 import time
 import tempfile
 
+import pycari_dose
 
 
 # Datový adresář pro CARI běh
@@ -157,6 +158,39 @@ class Point(BaseModel):
 class FlightProfileRequest(BaseModel):
     date: str  # ve formátu YYYY/MM/DD
     points: List[Point]
+    model: str = "cari7"  # "cari7" (binárka CARI-7) nebo "pycari" (Python přepis CARI-7A)
+
+# Model pycari se načte (a Numba zkompiluje) při startu, aby první výpočet nečekal
+if pycari_dose.available():
+    try:
+        print("[INIT] Loading pycari model...")
+        _t0 = time.time()
+        pycari_dose.get_model()
+        pycari_dose.flight_dose("2025/01/01", [50.0, 40.0], [14.0, -74.0], [0.0, 0.0], [0.0, 2.0])
+        print(f"[INIT] pycari ready in {time.time() - _t0:.1f} s")
+    except Exception as e:
+        print(f"[INIT] Warning: pycari failed to load: {e}")
+else:
+    print("[INIT] pycari not installed, only CARI-7 is available")
+
+@app.get("/api/models")
+def get_models():
+    models = ["cari7"]
+    if pycari_dose.available():
+        models.append("pycari")
+    return {"models": models}
+
+def pycari_flight_dose(req: FlightProfileRequest):
+    if not pycari_dose.available():
+        return JSONResponse(content={"status": "error", "error": "pycari is not installed", "dose_value": 0}, status_code=503)
+    try:
+        p = req.points
+        res = pycari_dose.flight_dose_profile(req.date, [x.lat for x in p], [x.lon for x in p],
+                                              [x.alt_ft for x in p], [x.time_min for x in p])
+    except Exception as e:
+        print("Error (pycari):", str(e))
+        return JSONResponse(content={"status": "error", "error": str(e), "dose_value": 0}, status_code=500)
+    return {"status": "success", "dose_value": res["dose"], "model": "pycari", "series": res["series"]}
 
 def decimal_to_deg_min(val, is_lat):
     deg = int(abs(val))
@@ -178,6 +212,10 @@ def prepare_work_dir():
 
 @app.post("/flightprofile")
 def receive_points(req: FlightProfileRequest):
+    if req.model == "pycari":
+        return pycari_flight_dose(req)
+    if req.model != "cari7":
+        return JSONResponse(content={"status": "error", "error": f"unknown model {req.model!r}", "dose_value": 0}, status_code=400)
     work_dir = None
     try:
         # Datum lze použít např. pro logování nebo další zpracování
@@ -251,7 +289,7 @@ def receive_points(req: FlightProfileRequest):
     finally:
         if work_dir and os.path.exists(work_dir):
             shutil.rmtree(work_dir)
-    return {"status": "success", "dose_value": dose_value}
+    return {"status": "success", "dose_value": dose_value, "model": "cari7"}
 
 # Načtení hesla z environment variables nebo z config.json při startu
 password = None

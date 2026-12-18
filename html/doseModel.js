@@ -5,9 +5,10 @@
 /**
  * Odhad dávky v mikroSievertec (uSv) pro let s detailním profilem
  * @param {Array<{lat: number, lon: number, alt_ft: number, time_min: number}>} flightProfile - pole bodů s výškou ve stopách a časem v minutách od začátku letu
- * @returns {number} dávka v mikroSievertec (uSv)
+ * @param {string} model - "cari7" (binárka CARI-7) nebo "pycari" (Python přepis CARI-7A)
+ * @returns {{dose: number, series: object|null}} dávka v µSv a průběh příkonu (jen pycari)
  */
-export async function estimateDoseDetailed(flightProfile,date) {
+export async function estimateDoseDetailed(flightProfile, date, model = 'cari7') {
   try {
 
     // convert date to yyyy/mm/dd format
@@ -18,7 +19,8 @@ export async function estimateDoseDetailed(flightProfile,date) {
  
     let body = {
       "date": dateString,
-      "points": flightProfile
+      "points": flightProfile,
+      "model": model
     }
 
     const response = await fetch('/flightprofile', {
@@ -30,10 +32,10 @@ export async function estimateDoseDetailed(flightProfile,date) {
     console.log('API response:', data);
     // Pokud odpověď obsahuje dávku, vrať ji
     if (data && data.status === 'success' && typeof data.dose_value === 'number') {
-      return data.dose_value;
+      return { dose: data.dose_value, series: data.series || null };
     }
   } catch (e) {
     console.error('API error:', e);
   }
-  return 0;
+  return { dose: 0, series: null };
 }

@@ -1,4 +1,5 @@
 import { estimateDoseDetailed } from './doseModel.js';
+import { renderDoseChart } from './doseChart.js';
 import { t, getLang, setLang, LANGS } from './i18n.js';
 
 function multilineToHtml(text) {
@@ -113,7 +114,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="cal-year-shortcuts" id="calYearShortcuts"></div>
         </div>
       </div>
-      <button id="calculateBtn" class="calculate-btn">${t('calculateBtn')}</button>
+      <div class="calculate-row">
+        <button id="calculateBtn" class="calculate-btn">${t('calculateBtn')}</button>
+        <div class="model-switch" id="modelSwitch" role="group" aria-label="${t('modelLabel')}" title="${t('modelLabel')}" hidden>
+          <button type="button" class="lang-btn" data-model="cari7">CARI-7</button>
+          <button type="button" class="lang-btn" data-model="pycari">pycari</button>
+        </div>
+      </div>
       <div id="doseResult"></div>
       <div id="historyPanel" class="history-panel"></div>
       <pre id="flightProfileDebug" style="display:none;"></pre>
@@ -123,6 +130,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     </div>
     ${renderInfoBox()}
   `;
+
+  // --- Volba výpočetního modelu (pycari nebo CARI-7), pamatuje se v prohlížeči ---
+  // Výchozí je pycari (stejné výsledky jako CARI-7, výpočet trvá zlomek sekundy);
+  // když ho backend nemá, použije se CARI-7.
+  const MODEL_NAMES = { cari7: 'CARI-7', pycari: 'pycari' };
+  const MODEL_STORAGE_KEY = 'odysseyDoseModel';
+  let doseModel = 'pycari';
+  try { doseModel = localStorage.getItem(MODEL_STORAGE_KEY) || 'pycari'; } catch(e) {}
+  function renderModelSwitch() {
+    document.querySelectorAll('#modelSwitch [data-model]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.model === doseModel);
+    });
+  }
+  document.querySelectorAll('#modelSwitch [data-model]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      doseModel = btn.dataset.model;
+      try { localStorage.setItem(MODEL_STORAGE_KEY, doseModel); } catch(e) {}
+      renderModelSwitch();
+    });
+  });
+  // Přepínač se ukáže, jen když backend nabízí víc než jeden model.
+  // Výpočet na tuto odpověď čeká, aby se neposlal model, který backend nemá.
+  const modelsReady = fetch('/api/models')
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      const models = (data && data.models) || ['cari7'];
+      if (!models.includes(doseModel)) doseModel = models[0];
+      document.getElementById('modelSwitch').hidden = models.length < 2;
+      renderModelSwitch();
+    })
+    .catch(() => { doseModel = 'cari7'; });
+  renderModelSwitch();
 
   // --- Přepínač jazyka ---
   document.querySelectorAll('#langSwitcher .lang-btn').forEach(btn => {
@@ -175,44 +214,138 @@ document.addEventListener('DOMContentLoaded', async () => {
     .width(globeContainer.clientWidth)
     .height(globeContainer.clientHeight);
 
-  // Vrstva bodů trasy (letiště / vlastní body)
+  // Velikost bodů a popisků se mění s přiblížením kamery, aby byly čitelné z dálky i zblízka
+  let zoomScale = 1;
+  function updateZoomScale(altitude) {
+    const s = Math.min(3, Math.max(0.5, altitude / 0.9));
+    if (Math.abs(s - zoomScale) / zoomScale < 0.08) return;
+    zoomScale = s;
+    globe.pointRadius(globe.pointRadius());
+  }
+
+  // Vrstva bodů trasy (odlet, mezipřistání, přílet)
   globe
     .pointsData([])
     .pointLat('lat')
     .pointLng('lon')
     .pointColor('color')
-    .pointAltitude(0.005)
-    .pointRadius(0.35)
-    .pointResolution(8)
-    .pointsMerge(false);
+    .pointAltitude('alt')
+    .pointRadius(d => d.radius * zoomScale)
+    .pointResolution(16)
+    .pointsMerge(false)
+    .pointLabel(d => d.tooltip || '');
 
-  // Vrstva popisků bodů trasy
+  // Popisky jako HTML prvky: čitelné při každém přiblížení a s diakritikou
+  // (písmo vestavěných WebGL popisků globe.gl česká písmena neobsahuje)
   globe
-    .labelsData([])
-    .labelLat('lat')
-    .labelLng('lon')
-    .labelText('label')
-    .labelSize(0.55)
-    .labelDotRadius(0)
-    // Teple žlutá je dobře čitelná nad kontinenty i oceány
-    .labelColor(() => '#f0c040')
-    .labelAltitude(0.012)
-    .labelResolution(2);
+    .htmlElementsData([])
+    .htmlLat('lat')
+    .htmlLng('lon')
+    .htmlAltitude(0.01)
+    .htmlTransitionDuration(0)
+    .htmlElement(d => {
+      const el = document.createElement('div');
+      el.className = `globe-label ${d.kind}`;
+      if (d.airportIdx !== undefined) {
+        // Letiště mimo trasu: tečka a kód IATA, kliknutím se nastaví jako cíl
+        el.innerHTML = '<span class="dot"></span><span class="code"></span>';
+        el.querySelector('.code').textContent = d.label;
+        el.title = `${d.name} – ${t('airportClickHint')}`;
+        el.addEventListener('click', () => selectAirportAsArrival(d.airportIdx));
+      } else {
+        el.textContent = d.label;
+      }
+      d.el = el;
+      updateLabelVisibility();
+      return el;
+    });
 
-  // Vrstva spojnice (letový profil se stoupáním a klesáním)
+  // Skrýt popisky na odvrácené straně Země (HTML prvky glóbus nezakrývá)
+  function updateLabelVisibility() {
+    const pov = globe.pointOfView();
+    const toRad = x => x * Math.PI / 180;
+    const horizon = 1 / (1 + pov.altitude); // cos úhlu k obzoru při pohledu z výšky altitude
+    for (const d of globe.htmlElementsData()) {
+      if (!d.el) continue;
+      const cosAngle = Math.sin(toRad(pov.lat)) * Math.sin(toRad(d.lat)) +
+        Math.cos(toRad(pov.lat)) * Math.cos(toRad(d.lat)) * Math.cos(toRad(d.lon - pov.lng));
+      d.el.style.visibility = cosAngle > horizon + 0.02 ? 'visible' : 'hidden';
+    }
+  }
+
+  globe.onZoom(({ altitude }) => { updateZoomScale(altitude); updateLabelVisibility(); });
+
+  // Pulzující kruhy kolem odletu a příletu
+  globe
+    .ringsData([])
+    .ringLat('lat')
+    .ringLng('lon')
+    .ringColor(d => t => `rgba(${d.rgb}, ${Math.max(0, 1 - t)})`)
+    .ringMaxRadius(2.2)
+    .ringPropagationSpeed(1.6)
+    .ringRepeatPeriod(1400);
+
+  // Vrstva trajektorie: stín na zemi, plná čára trasy a animovaná „kometa“ ve směru letu
   globe
     .pathsData([])
     .pathPoints('coords')
     .pathPointLat(p => p[0])
     .pathPointLng(p => p[1])
     .pathPointAlt(p => p[2])
-    .pathColor(() => ['rgba(240, 192, 64, 0.2)', 'rgba(240, 192, 64, 0.95)'])
-    .pathStroke(2.5)
-    .pathTransitionDuration(600)
-    // Animované čárky dávají vizuální indikaci směru letu
-    .pathDashLength(0.25)
-    .pathDashGap(0.12)
-    .pathDashAnimateTime(6000);
+    .pathColor('color')
+    .pathStroke('stroke')
+    .pathResolution(1)
+    .pathTransitionDuration(0)
+    .pathDashLength('dashLength')
+    .pathDashGap('dashGap')
+    .pathDashInitialGap('dashInitialGap')
+    .pathDashAnimateTime('dashAnimateTime');
+
+  // --- Graf průběhu dávkového příkonu (tlačítko vlevo dole, jen po výpočtu modelem pycari) ---
+  const chartBtn = document.createElement('button');
+  chartBtn.type = 'button';
+  chartBtn.id = 'doseChartBtn';
+  chartBtn.className = 'dose-chart-btn';
+  chartBtn.hidden = true;
+  chartBtn.textContent = `📈 ${t('chartButton')}`;
+  chartBtn.setAttribute('aria-expanded', 'false');
+  const chartPanel = document.createElement('div');
+  chartPanel.id = 'doseChartPanel';
+  chartPanel.className = 'dose-chart-panel';
+  chartPanel.hidden = true;
+  chartPanel.innerHTML = `<div class="dose-chart-head">
+      <div><div class="dose-chart-title">${t('chartTitle')}</div><div class="dose-chart-sub" id="doseChartSub"></div></div>
+      <button type="button" class="dose-chart-close" aria-label="${t('chartClose')}">×</button>
+    </div><div class="dose-chart-body" id="doseChartBody"></div>`;
+  globeContainer.appendChild(chartPanel);
+  globeContainer.appendChild(chartBtn);
+  let chartSeries = null;
+  function setChartOpen(open) {
+    chartPanel.hidden = !open;
+    chartBtn.setAttribute('aria-expanded', String(open));
+    chartBtn.classList.toggle('active', open);
+    if (!open && !chartSeries) chartBtn.hidden = true;
+    if (open && chartSeries) renderDoseChart(document.getElementById('doseChartBody'), chartSeries);
+  }
+  // Otevřený graf zůstává otevřený: při změně trasy a během výpočtu se jen ztlumí,
+  // po výpočtu se překreslí novými daty.
+  function setChartStale(stale) {
+    chartPanel.classList.toggle('stale', stale);
+  }
+  function setChartSeries(series, subtitle) {
+    chartSeries = series;
+    setChartStale(false);
+    chartBtn.hidden = !series && chartPanel.hidden;
+    document.getElementById('doseChartSub').textContent = subtitle;
+    const body = document.getElementById('doseChartBody');
+    if (!series) {
+      body.innerHTML = `<div class="dose-chart-empty">${t('chartOnlyPycari')}</div>`;
+      return;
+    }
+    if (!chartPanel.hidden) renderDoseChart(body, series);
+  }
+  chartBtn.addEventListener('click', () => setChartOpen(chartPanel.hidden));
+  chartPanel.querySelector('.dose-chart-close').addEventListener('click', () => setChartOpen(false));
 
   // Přizpůsobení velikosti okna
   window.addEventListener('resize', () => {
@@ -245,10 +378,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (randomBtn) randomBtn.disabled = disabled;
     const calcBtn = document.getElementById('calculateBtn');
     if (calcBtn) calcBtn.disabled = disabled;
+    document.querySelectorAll('#modelSwitch [data-model]').forEach(el => el.disabled = disabled);
   }
 
   // --- Nový stav: seznam bodů trasy (minimálně 2) ---
-  let routePoints = [0, 1]; // výchozí: první dvě letiště
+  // Výchozí trasa: Praha → Atény (podle kódu IATA, pořadí v CSV se může změnit)
+  const findAirport = code => airports.findIndex(a => a.name.includes(`(${code})`));
+  let routePoints = [findAirport('PRG'), findAirport('ATH')];
+  if (routePoints.some(i => i < 0)) routePoints = [0, 1];
   // Vlastní (ručně vybrané) body, indexované podle pozice v routePoints
   // Mapa: index pozice -> { lat, lon }
   const customPoints = {};
@@ -485,7 +622,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return m ? m[1] : (name ? name.slice(0, 4) : '?');
   }
 
-  function saveToHistory(dose, date) {
+  function saveToHistory(dose, date, model) {
     const fromIdx = routePoints[0];
     const toIdx = routePoints[routePoints.length - 1];
     const fromName = fromIdx >= 0 ? (airports[fromIdx]?.name || '') : t('shortPointLabel');
@@ -496,6 +633,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       to: getShortName(toName),
       date: toISODate(date),
       flightLevel,
+      model,
       routePoints: [...routePoints],
       customPoints: JSON.parse(JSON.stringify(customPoints))
     };
@@ -592,8 +730,11 @@ async function runCalculation() {
   if (!currentFlightProfile || currentFlightProfile.length < 2) return;
   showDoseLoading();
   setInputsDisabled(true);
+  setChartStale(true);
+  await modelsReady;
   let curDate = new Date(document.getElementById('flightDate').value);
-  const dose = await estimateDoseDetailed(currentFlightProfile, curDate);
+  const usedModel = doseModel;
+  const { dose, series } = await estimateDoseDetailed(currentFlightProfile, curDate, usedModel);
   setInputsDisabled(false);
   let totalTime = currentFlightProfile[currentFlightProfile.length - 1].time_min;
   let hours = Math.floor(totalTime / 60);
@@ -601,8 +742,11 @@ async function runCalculation() {
   let timeStr = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
   const distanceKm = computeTotalDistanceKm();
   const distanceStr = `${Math.round(distanceKm)} km`;
-  doseResult.innerHTML = `<div class="dose-main">${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv</div><div>${t('flightTimePrefix')}: ${timeStr}</div><div>${t('distancePrefix')}: ${distanceStr}</div>`;
-  saveToHistory(dose, curDate);
+  doseResult.innerHTML = `<div class="dose-main">${t('doseResultPrefix')}: ${dose.toFixed(1)} &#181;Sv</div><div>${t('modelLabel')}: ${MODEL_NAMES[usedModel]}</div><div>${t('flightTimePrefix')}: ${timeStr}</div><div>${t('distancePrefix')}: ${distanceStr}</div>`;
+  const routeName = [0, routePoints.length - 1].map(i => getShortName(
+    routePoints[i] >= 0 ? (airports[routePoints[i]]?.name || '') : t('shortPointLabel'))).join(' → ');
+  setChartSeries(series, `${routeName} · ${toISODate(curDate)} · ${flightLevel} m · ${t('doseTotal')} ${dose.toFixed(1)} µSv`);
+  saveToHistory(dose, curDate, usedModel);
   renderHistory();
   resetInactivityTimeout();
 }
@@ -642,7 +786,15 @@ async function runCalculation() {
       globe.pathsData([]);
       return;
     }
-    globe.pathsData([{ coords }]);
+    // Průmět trasy na povrch zvýrazní výšku letu
+    const ground = coords.map(([lat, lon]) => [lat, lon, 0.0015]);
+    const solid = { dashLength: 1, dashGap: 0, dashInitialGap: 0, dashAnimateTime: 0 };
+    globe.pathsData([
+      { ...solid, coords: ground, color: 'rgba(10, 20, 40, 0.75)', stroke: 1.4 },
+      { ...solid, coords, color: ['rgba(255, 120, 80, 0.55)', 'rgba(240, 192, 64, 0.55)', 'rgba(74, 168, 255, 0.55)'], stroke: 1.6 },
+      { coords, color: 'rgba(255, 236, 170, 0.95)', stroke: 3.2,
+        dashLength: 0.12, dashGap: 0.88, dashInitialGap: 0, dashAnimateTime: 5000 },
+    ]);
   }
 
   let flightLevel = 10000;
@@ -819,6 +971,7 @@ async function runCalculation() {
     updatePolyline();
     resetView();
     doseResult.innerHTML = `<span class="dose-hint">${t('pressCalculateHint')}</span>`;
+    setChartStale(true); // průběh patří k předchozí trase
   }
 
   // Výchozí pozice pro zobrazení celé zeměkoule
@@ -910,9 +1063,33 @@ async function runCalculation() {
   renderHistory();
   runCalculation();
 
+  // Kliknutí na letiště na glóbu: nastaví ho jako cíl trasy
+  function selectAirportAsArrival(idx) {
+    const calcBtn = document.getElementById('calculateBtn');
+    if (calcBtn && calcBtn.disabled) return; // probíhá výpočet
+    const last = routePoints.length - 1;
+    if (routePoints[last] === idx || routePoints[last - 1] === idx) return;
+    delete customPoints[last];
+    routePoints[last] = idx;
+    handlePointsChanged();
+    renderRoutePointsList();
+  }
+
+  function iataCode(name) {
+    const m = /\(([A-Z0-9]{3,4})\)/.exec(name || '');
+    return m ? m[1] : (name || '');
+  }
+
   function renderRouteMarkers() {
     const points = [];
     const labels = [];
+    const rings = [];
+    const onRoute = new Set(routePoints.filter(idx => idx >= 0));
+    // Všechna letiště, která nejsou na trase: tečka s kódem IATA, kliknutím cíl
+    airports.forEach((a, idx) => {
+      if (onRoute.has(idx)) return;
+      labels.push({ lat: a.lat, lon: a.lon, label: iataCode(a.name), kind: 'airport', airportIdx: idx, name: a.name });
+    });
     for (let i = 0; i < routePoints.length; i++) {
       let label = '';
       let color = '#ff5050';
@@ -930,11 +1107,14 @@ async function runCalculation() {
         lat = airport.lat;
         lon = airport.lon;
       }
-      points.push({ lat, lon, color, label });
-      labels.push({ lat, lon, label });
+      points.push({ lat, lon, color, radius: 0.28, alt: 0.006, tooltip: label });
+      labels.push({ lat, lon, label, kind: i === 0 ? 'route departure' : (i === routePoints.length - 1 ? 'route arrival' : 'route') });
+      if (i === 0) rings.push({ lat, lon, rgb: '255, 80, 80' });
+      else if (i === routePoints.length - 1) rings.push({ lat, lon, rgb: '74, 168, 255' });
     }
     globe.pointsData(points);
-    globe.labelsData(labels);
+    globe.htmlElementsData(labels);
+    globe.ringsData(rings);
   }
 
   // Vždy po změně trasy volat renderRouteMarkers
